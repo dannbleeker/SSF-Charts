@@ -385,6 +385,11 @@ export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
   }
 }
 
+/** What a target says of an anchor whose kind was read and is no group (`EditTarget.anchorIsNoGroup`); nothing where it was not read. */
+export function noGroupField(shape: PowerPoint.Shape): { anchorIsNoGroup?: true } {
+  return loadedValue(() => shape.type) !== undefined && !isGroupShape(shape) ? { anchorIsNoGroup: true } : {};
+}
+
 /** Whether the host calls this shape a group. Case-folded: `ShapeType` spells it `group`. */
 export function isGroupShape(shape: PowerPoint.Shape): boolean {
   return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "group";

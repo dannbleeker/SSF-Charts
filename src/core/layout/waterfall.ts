@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, cutLabel, textWidth, type SceneNode, inkLines } from "../scene";
+import { contrastInk, cutLabel, extraLinesHeight, lineCount, textWidth, type SceneNode, inkLines } from "../scene";
 import { tightBox } from "../collide";
 import { authoredDecimals, resolveFormat, labelNumber, segmentLabel, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll, settle, settledSum } from "../agg";
@@ -294,7 +294,7 @@ function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number):
   const tw = textWidth(label, labelFs);
   if (z <= p || z >= p + len || Math.abs(z - (p + len / 2)) >= (H ? tw / 2 + 1 : labelFs * 0.5)) return r;
   const [q0, q1] = z - p >= p + len - z ? [p, z] : [z, p + len];
-  if (q1 - q0 < (H ? tw + 6 : labelFs * 1.25)) return r;
+  if (q1 - q0 < (H ? tw + 6 : labelFs * (0.25 + inkLines(label)))) return r;
   return H ? { ...r, x: q0, w: q1 - q0 } : { ...r, y: q0, h: q1 - q0 };
 }
 
@@ -312,7 +312,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r0.w) labelFs -= 0.5;
   // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
   const fits = H
-    ? r0.w >= wide(labelFs) + 2 && r0.h >= labelFs * (inkLines(label) - 1)
+    ? r0.w >= wide(labelFs) + 2 && (inkLines(label) === 1 || r0.h >= labelFs * inkLines(label))
     : r0.h >= labelFs * (0.25 + inkLines(label)) && wide(labelFs) <= r0.w;
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
   // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
@@ -324,16 +324,23 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
   // is only the chart's edge: fitted to the band the bar leaves, and dropped where that cannot carry a readable number.
   // Beside its bar a label of two lines has that many lines of its row.
-  const sideFs = Math.min(side?.fs ?? labelFs, bandFontSize(labelFs, slotLen, 0.5 + inkLines(label)) || labelFs);
-  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, d.top, 1.45);
+  // A row with no room for all the lines carries no label (one line keeps the size it had).
+  const rowFs = bandFontSize(labelFs, slotLen, 0.5 + inkLines(label)) || (inkLines(label) === 1 ? labelFs : 0);
+  const sideFs = Math.min(side?.fs ?? labelFs, rowFs);
+  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, d.top, 0.45 + inkLines(label));
   // Left out, not cut, where even the smallest legible size does not fit the box.
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
     kind: "text",
     x: side ? side.x : H ? r.x - 6 : centers[c] - boxW / 2,
-    y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
+    // Above a bar the further lines of a label stand above the first, not through the bar.
+    y:
+      fits || H
+        ? r.y + r.h / 2 - outsideFs * 0.75
+        : r.y - outsideFs * 1.45 - extraLinesHeight(lineCount(label), outsideFs),
     w: boxW,
-    h: outsideFs * 1.5,
+    // Above a bar the box grows upwards by the further lines with it, so the last line stays just over the bar.
+    h: outsideFs * 1.5 + (fits || H ? 0 : extraLinesHeight(lineCount(label), outsideFs)),
     text: cutLabel(label, number, outsideFs, b.isTotal, Math.max(1, boxW - 2)),
     number,
     fontSize: outsideFs,

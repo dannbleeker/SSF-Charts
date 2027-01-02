@@ -83,6 +83,7 @@ const {
   annularSectorPoints,
   symbolPreset,
   dashKind,
+  segmentShape,
   sceneToSvg,
   injectGroupsAndTagsToBytes,
   loadZipWriter,
@@ -119,6 +120,7 @@ for (const [name, fn] of Object.entries({
   arrowheadBox,
   annularSectorPoints,
   dashKind,
+  segmentShape,
   sceneToSvg,
   injectGroupsAndTagsToBytes,
   loadZipWriter,
@@ -282,7 +284,7 @@ deck.pres.layout = "WIDE";
 Object.assign(deck.pres, { title: "SSF Charts", subject: "", author: "SSF Charts", company: "SSF Charts" });
 
 // The engine helpers the node mapping needs, bound once into a pure addNode.
-const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
+const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape });
 
 /**
  * An agenda is a slide of text, not a chart: it has no `data`, takes a `style`,

@@ -11,7 +11,7 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * about (nothing was touched). Explode took both for gone: it said "That chart is no longer on the slide" and let go of
  * the pane's target. It now says PowerPoint would not confirm the chart, that nothing was changed, and keeps its state.
  */
-const host = { selected: null as unknown, unconfirmed: false, untouched: false, grouped: "not" };
+const host = { selected: null as unknown, unconfirmed: false, untouched: false, grouped: "not", groupAsks: 0 };
 const target = { slideId: "s1", shapeId: "a1", left: 10, top: 10 };
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
@@ -34,6 +34,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
     canInsertSlidesFromBase64: () => false,
     loadChartFromSelection: async () => host.selected,
     anchorIsPicture: async () => true,
+    readChartShapes: async () => {
+      host.groupAsks++;
+      return null;
+    },
     heldChartInUserGroup: async () => host.grouped,
   };
 });
@@ -45,6 +49,7 @@ beforeEach(() => {
   host.unconfirmed = false;
   host.untouched = false;
   host.grouped = "not";
+  host.groupAsks = 0;
   host.selected = {
     configJson: JSON.stringify({
       kind: "stacked",
@@ -67,6 +72,15 @@ async function explode(): Promise<string> {
   await sleep(50);
   return noteText();
 }
+
+describe("Explode of a picture known to be no group", () => {
+  it("does not ask PowerPoint for its group, which refuses the whole read", async () => {
+    (host.selected as { target: object }).target = { ...target, anchorIsNoGroup: true };
+    host.unconfirmed = true;
+    await explode();
+    expect(host.groupAsks).toBe(0);
+  });
+});
 
 describe("Explode of a chart the host could not confirm", () => {
   it("says it could not confirm the chart and never that it is gone", async () => {

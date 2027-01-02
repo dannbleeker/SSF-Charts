@@ -167,6 +167,20 @@ export function pointLabelText(
   return segmentLabel(shareOnly ? ["value"] : parts, { value: v, fraction: null, series: seriesName, category, fmt });
 }
 
+/**
+ * How many lines the tallest of a chart's point labels draws on: a name or a category with a line break takes that
+ * many wherever `pointLabelText` writes it. Room over a line's points, and the size of a number in a row, count it.
+ */
+export function pointLabelLines(
+  decor: Pick<Decorations, "labelContent">,
+  series: readonly string[],
+  categories: readonly string[],
+): number {
+  const parts: readonly string[] = decor.labelContent ?? ["value"];
+  const more = (kind: string, texts: readonly string[]) => (parts.includes(kind) ? maxLineCount(texts) - 1 : 0);
+  return 1 + more("series", series) + more("category", categories);
+}
+
 /** The number `pointLabelText` ends with, where names stand before it: see `labelNumber`. */
 export const pointLabelNumber = (decor: Decorations, v: number, fmt: Partial<NumberFormat>): string | undefined =>
   labelNumber(decor.labelContent ?? ["value"], { value: v, fraction: null, series: "", category: "", fmt }) ||

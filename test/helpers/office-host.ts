@@ -631,8 +631,6 @@ export const faults = {
   refuseGroupRead: false,
   /** Refuse the group read N times, then allow it — the case where a retry can pay. */
   refuseGroupReadTimes: 0,
-  /** `.group` of a shape that is no group refuses the sync, as the real host does, instead of throwing at the access. */
-  refuseGroupOfNonGroup: false,
   /**
    * Group members that answer for their id and for nothing else.
    *
@@ -766,6 +764,11 @@ export const faults = {
    * watcher, say, on the line a path writes just before it redraws.
    */
   stallNextDrawBatch: false,
+  /**
+   * The next sync that carries queued shapes RUNS and is never answered, once: its shapes are on the slide, as a real host
+   * leaves them when only its answer is lost. `stallNextDrawBatch` lands them when it answers, late.
+   */
+  landsUnansweredNextDrawBatch: false,
   /**
    * The next sync that carries a shape DELETE stalls, once: it settles late, as a `stallSyncOn` sync does, so a short
    * `_setBatchTimeoutForTest` gives up on it. A redraw draws first and deletes the old chart last, in a sync of its own, so this is
@@ -2011,15 +2014,13 @@ export function makeShape(
           'GeneralException | code=GeneralException | debugInfo={"code":"GeneralException","message":"GeneralException","errorLocation":"Shape.group"}',
         );
       }
-      // Asked of a shape that is no group, the real one takes the access and refuses the SYNC (seen live 2026-12-31). Behind a
-      // fault: much of the suite was written against the throw at the access (see the backlog, `.group` on a shape that is no group).
-      if (!shape.grouped && faults.refuseGroupOfNonGroup) {
+      // Asked of a shape that is no group, the real one takes the access and refuses the SYNC (seen live 2026-12-31).
+      if (!shape.grouped) {
         pendingHostError = new Error(
           'GeneralException | code=GeneralException | debugInfo={"code":"GeneralException","message":"GeneralException","errorLocation":"Shape.group"}',
         );
         return undefined as never;
       }
-      if (!shape.grouped) throw new Error("shape is not a group");
       const live = (): { deleted: boolean }[] =>
         (shape.grouped as { deleted: boolean }[]).map((c) => rawShape(c)).filter((c) => !c.deleted);
       // ONE object per group, as Office.js has: a read of `group.shapes` after a
@@ -4399,6 +4400,7 @@ export function installHost(
           // was the fake's, not the code's.
           const shape = added.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 10, height: 10 });
           shape.name = "PowerChart";
+          rawShape(shape).type = "group";
           shape.grouped = Array.from({ length: Math.max(1, row.chartShapes) }, (_, k) =>
             makeShape("geometric", "rectangle", { left: k, top: 0, width: 1, height: 1 }),
           );
@@ -4638,6 +4640,14 @@ export function installHost(
         discard();
         await new Promise(() => {});
       }
+      if (faults.landsUnansweredNextDrawBatch && slides.some((s) => s.pending.length > 0)) {
+        faults.landsUnansweredNextDrawBatch = false;
+        trips.hungSyncs++;
+        // No `commit()`: what the sync asked to read was never said.
+        land();
+        advanceCommitted();
+        await new Promise(() => {});
+      }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
       const stallDelete = faults.stallNextDelete && deletesQueued > 0;
@@ -4785,6 +4795,7 @@ export function installHost(
   faults.slideIdNeverReadable = false;
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
+  faults.landsUnansweredNextDrawBatch = false;
   faults.stallNextDelete = false;
   faults.hostCrashesInDraw = false;
   faults.neverSettlesBatchOver = null;

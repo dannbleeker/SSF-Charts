@@ -41,6 +41,17 @@ const engine = {
   dashKind: (d: unknown): "none" | "dot" | "dash" =>
     !Array.isArray(d) || !d.some((v) => typeof v === "number" && v > 0) ? "none" : d[0] < 2 ? "dot" : "dash",
   // Outer points first (they carry moveTo), then inner — even length, half each.
+  segmentShape: (x1: number, y1: number, x2: number, y2: number, w: number | undefined, dash: unknown) => {
+    const sloped = x1 !== x2 && y1 !== y2 && !Array.isArray(dash);
+    return {
+      kind: (sloped ? "bar" : "connector") as "bar" | "connector",
+      left: Math.min(x1, x2),
+      top: Math.min(y1, y2),
+      width: Math.abs(x2 - x1),
+      height: w ?? 1,
+      rotation: sloped ? (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI : undefined,
+    };
+  },
   annularSectorPoints: (cx: number, cy: number, innerR: number, r: number) => [
     { x: cx + r, y: cy },
     { x: cx, y: cy + r },
@@ -165,9 +176,18 @@ describe("addNode — maps each scene node kind to PptxgenJS", () => {
     expect(rising.shapes[0].opts.flipV).toBe(true);
     expect((rising.shapes[0].opts.line as { dashType: string }).dashType).toBe("sysDot");
 
-    const falling = recorder();
-    addNode(falling, { kind: "line", x1: 0, y1: 0, x2: 10, y2: 10, stroke: "#000000" }, 0, 0);
-    expect(falling.shapes[0].opts.flipV).toBe(false);
+    const level = recorder();
+    addNode(level, { kind: "line", x1: 0, y1: 5, x2: 10, y2: 5, stroke: "#000000" }, 0, 0);
+    expect(level.shapes[0].opts.flipV).toBe(false);
+  });
+
+  it("line: a solid sloped segment is a turned rectangle filled with the stroke, as the add-in draws it", () => {
+    const r = recorder();
+    addNode(r, { kind: "line", x1: 0, y1: 10, x2: 10, y2: 0, stroke: "#336699", strokeWidth: 2 }, 0, 0);
+    expect(r.shapes[0].type).toBe("rect");
+    expect(r.shapes[0].opts.rotate).toBe(315);
+    expect(r.shapes[0].opts.fill).toMatchObject({ color: "336699" });
+    expect(r.shapes[0].opts.line).toEqual({ type: "none" });
   });
 
   it("text: emits addText with the font and colour", () => {

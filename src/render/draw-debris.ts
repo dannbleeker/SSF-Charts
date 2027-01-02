@@ -19,6 +19,7 @@ import { trace } from "../core/trace";
 import { noteListingWhole } from "./listing-whole";
 import { isEngineName } from "./part-evidence";
 import { boundedSync, isTimeout } from "./host-deadline";
+import { isStopped } from "./run-stop";
 import { ppRun } from "./host-run";
 import { loadedItems, loadedValue } from "./office-proxy-read";
 import type { SlideThunk } from "./render-types";
@@ -59,7 +60,7 @@ const queuedBoxes = new WeakMap<object, Box>();
 const resolvedShapes = new WeakSet<object>();
 
 /**
- * The shapes of batches whose sync NEVER ANSWERED (a timeout). Not "committed" and not "refused": the host may have run
+ * The shapes of batches whose sync NEVER ANSWERED (a timeout, or a Stop that gave up waiting). Not "committed" and not "refused": the host may have run
  * the batch whatever it never said (observed live: a stalled first batch of ten landed all ten). Their boxes are weaker
  * evidence than a resolved batch's, used only by `proveByBox` with the extra check that the listed type is what the
  * adder makes. They never enter the accounting of what was `committed`.
@@ -77,11 +78,12 @@ function markBatchResolved(batch: PowerPoint.Shape[]): void {
 /**
  * A batch's boxes count when its sync resolved, or was refused with the one answer that says the shapes COMMITTED and
  * cannot be named (`InvalidParam passed to GetItem(id)`). Any other refusal says nothing was created, and a shape at that
- * box is a co-author's: no proof. A timeout is noted apart (`unansweredShapes`).
+ * box is a co-author's: no proof. A timeout or a Stop that gave up waiting is noted apart (`unansweredShapes`).
  */
 export function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void {
   if (isUnnameableRefusal(err)) markBatchResolved(batch);
-  else if (isTimeout(err)) for (const shape of batch) unansweredShapes.add(shape);
+  // A Stop that let go of a silent sync (`withStopGrace`) is no answer either: the batch may still land.
+  else if (isTimeout(err) || isStopped(err)) for (const shape of batch) unansweredShapes.add(shape);
 }
 
 /**

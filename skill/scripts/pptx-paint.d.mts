@@ -61,7 +61,7 @@ export function hslToHex(h: number, s: number, l: number): string;
 /** CSS Color 4 named colours as name → rrggbb. */
 export const CSS_NAMES: Record<string, string>;
 
-/** The four engine helpers a node mapping binds. */
+/** The engine helpers a node mapping binds. */
 export interface PptxEngine {
   dashKind(dash: unknown): "none" | "dot" | "dash";
   annularSectorPoints(
@@ -73,6 +73,15 @@ export interface PptxEngine {
     endAngle: number,
   ): { x: number; y: number }[];
   symbolPreset(shape: string): string;
+  segmentShape(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    strokeWidth: number | undefined,
+    dash: unknown,
+    rotatable: boolean,
+  ): { kind: "connector" | "inverse" | "bar"; left: number; top: number; width: number; height: number; rotation?: number };
   arrowheadBox(
     x: number,
     y: number,

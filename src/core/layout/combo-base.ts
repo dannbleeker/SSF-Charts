@@ -12,7 +12,16 @@ import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
 import { splitComboSeries } from "../combo-split";
-import { CHART_WIDTH, STRIP_ABOVE, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
+import {
+  CHART_WIDTH,
+  STRIP_ABOVE,
+  decadeUnder,
+  drawsLogAxis,
+  logFloor,
+  pointLabelLines,
+  printedSeriesName,
+} from "./frame";
+import { extraLinesHeight } from "../scene";
 import { SECONDARY_ROW, differenceArrowEnd, lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
@@ -96,7 +105,9 @@ function topWithLabel(cfg: ChartConfig, stackMax: number, lineMax: number, floor
   // line chart adds none either.
   const none = cfg.horizontal || cfg.decorations?.segmentLabels === false || drawsLogAxis(cfg);
   if (none || !(lineMax > 0) || lineMax < stackMax) return Math.max(stackMax, lineMax);
-  const band = (cfg.style?.fontSize ?? 10) * 1.8;
+  const fs = cfg.style?.fontSize ?? 10;
+  const names = splitComboSeries(cfg.data.series).lines.map(printedSeriesName);
+  const band = fs * 1.8 + extraLinesHeight(pointLabelLines(cfg.decorations ?? {}, names, cfg.data.categories), fs);
   const share = Math.min(0.5, band / (cfg.height * 0.6));
   // The band is a share of the plot, which starts at the axis floor and not at zero.
   return floor + (lineMax - floor) / (1 - share);

@@ -120,6 +120,10 @@ function tagState(w: WriteStarted, tag: PowerPoint.Tag | undefined): Read["tag"]
 /** Whether `err` is the host not answering (as opposed to refusing). */
 const silent = (err: unknown): boolean => isTimeout(err);
 
+/** A repair's write. A Stop pressed while the host is silent on it is not held for the whole budget. */
+const writeSync = (context: PowerPoint.RequestContext, what: string, budgetMs: number): Promise<void> =>
+  withStopGrace(boundedSync(context, what, budgetMs), STOP_GRACE_MS);
+
 /**
  * The chart's shapes, on the same clock as the reads and writes that follow. The look-up has syncs of its own with the general
  * deadline, and a silent host was waited out in them: on a Stop, or on its own budget, the whole look-up is let go.
@@ -213,7 +217,7 @@ async function writeNodes(
         const n = w.plan.changed[k];
         applyNodeInPlace(chart.shapes[n], scene.nodes[n], w.dx, w.dy, w.opts, w.plan.parts[k]);
       }
-      await boundedSync(
+      await writeSync(
         context,
         to === "new" ? "carrying on writing the chart's remaining shapes" : "writing the chart's old shapes back",
         budgetMs,
@@ -236,7 +240,7 @@ async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", bud
     chart.old.tags.add(CHART_TAG, config);
     chart.old.tags.add(CHART_SCENE_TAG, scene);
     if (to === "new") applyAltText(chart.old, w.opts);
-    await boundedSync(context, "writing the chart's tags after an update stopped part-way", budgetMs);
+    await writeSync(context, "writing the chart's tags after an update stopped part-way", budgetMs);
   });
 }
 
@@ -256,7 +260,7 @@ async function writeOrigin(
       if (!chart) return;
       if (moved) chart.old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([w.dx, w.dy, moved.left, moved.top]));
       chart.old.tags.add(CHART_SCENE_TAG, sceneFingerprint(w.it.scene));
-      await boundedSync(context, "writing the chart's origin tag after an update stopped part-way", budgetMs);
+      await writeSync(context, "writing the chart's origin tag after an update stopped part-way", budgetMs);
     });
   } catch (err) {
     trace("draw", "the origin tag of a finished update could not be written", { error: errorText(err) });

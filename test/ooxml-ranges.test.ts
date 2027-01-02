@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig, CHART_KINDS } from "../src/core/samples";
 import { makeAddNode } from "../skill/scripts/pptx-paint.mjs";
-import { dashKind, annularSectorPoints, symbolPreset, arrowheadBox } from "../src/core/geometry";
+import { dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape } from "../src/core/geometry";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -25,7 +25,7 @@ import type { ChartConfig } from "../src/core/types";
  * would be a better oracle and could not be run 350 times.
  */
 
-const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
+const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape });
 
 /** OOXML limits, expressed in the units pptxgenjs takes (inches and points). */
 const EMU_PER_INCH = 914400;

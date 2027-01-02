@@ -1,4 +1,4 @@
-import { polar, textWidth } from "../scene";
+import { moreInkEm, polar, textWidth } from "../scene";
 
 /** How much of a label's ink is held clear of its wedge's edges, in points. */
 const MARGIN = 1;
@@ -59,11 +59,13 @@ function holds(dx: number, dy: number, rr: number, a0: number, span: number): bo
 }
 
 /** Whether a label of `width` and size `f`, its middle at (`x`, `y`) from the wedge's centre, has all its ink inside the wedge. */
-function inkInside(x: number, y: number, width: number, f: number, rr: number, a0: number, span: number): boolean {
+function inkInside(x: number, y: number, text: string, f: number, rr: number, a0: number, span: number): boolean {
+  const width = textWidth(text, f);
+  const more = moreInkEm(text);
   const xs: number[] = [];
   const n = Math.max(1, Math.ceil(width / STEP));
   for (let k = 0; k <= n; k++) xs.push(x - width / 2 + (width * k) / n);
-  for (const py of [y - f * INK_UP, y + f * INK_DOWN, y + f * (INK_DOWN - INK_UP) * 0.5])
+  for (const py of [y - f * (INK_UP + more), y + f * (INK_DOWN + more), y + f * (INK_DOWN - INK_UP) * 0.5])
     for (const px of xs) if (!holds(px, py, rr, a0, span)) return false;
   return true;
 }
@@ -94,7 +96,7 @@ function find(s: InsideSlice, text: string, f: number, rr: number): InsidePlace 
   const mid = s.a0 + s.span / 2;
   // The home spot, so a chart that needs no help is not moved by a rounding.
   const home = polar(0, 0, rr * 0.62, mid);
-  if (inkInside(home.x, home.y, w, f, rr, s.a0, s.span)) return { dx: home.x, dy: home.y, text };
+  if (inkInside(home.x, home.y, text, f, rr, s.a0, s.span)) return { dx: home.x, dy: home.y, text };
   let best: { x: number; y: number; d: number } | null = null;
   const edge = Math.min(s.span, 360);
   for (let k = 0; k <= 24; k++) {
@@ -104,7 +106,7 @@ function find(s: InsideSlice, text: string, f: number, rr: number): InsidePlace 
       const x = Math.sin(ang) * radius;
       const y = -Math.cos(ang) * radius;
       const d = Math.hypot(x - home.x, y - home.y);
-      if ((!best || d < best.d) && inkInside(x, y, w, f, rr, s.a0, s.span)) best = { x, y, d };
+      if ((!best || d < best.d) && inkInside(x, y, text, f, rr, s.a0, s.span)) best = { x, y, d };
     }
   }
   return best ? { dx: best.x, dy: best.y, text } : null;

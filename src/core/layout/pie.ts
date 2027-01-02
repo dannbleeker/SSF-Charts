@@ -26,6 +26,7 @@ import {
   isRightHalf,
   leaderNode,
   ringAnchors,
+  sliceLabelMoreEm,
   sliceLabeller,
   type RingLabel,
 } from "./pie-labels";
@@ -78,6 +79,8 @@ interface PieFrame {
   outerFs: number;
   /** The outer labels fit at all; below the floor the ring is dropped and the arc takes the room. */
   outerLabelsFit: boolean;
+  /** How far beyond one line a slice's label stands, in its font sizes (`sliceLabelMoreEm`). */
+  more: number;
 }
 
 /** The colour of the "Other" slice: that of the category of that name, if it was given one. */
@@ -146,12 +149,13 @@ function pieFrame(cfg: ChartConfig, style: ChartStyle, decor: Decorations, m: Pi
   // capping the margin is enough.
   const marginX = Math.min(fs * 7, cfg.width * 0.5 * LABEL_SHARE);
   // The vertical margin is hard: a label above or below the ring cannot be clipped shorter, so the labels are
-  // drawn smaller instead (the band is `outerFs * 2.2`). Shrink, then drop: below `MIN_LABEL_FS` the outer labels
-  // go and the arc takes the room.
-  const outerFs = Math.min(fs, (halfH * LABEL_SHARE) / 2.2);
+  // drawn smaller instead (the band is `outerFs * 2.2`, and the further lines of a label over it). Shrink, then drop:
+  // below `MIN_LABEL_FS` the outer labels go and the arc takes the room.
+  const more = sliceLabelMoreEm(cfg, decor);
+  const outerFs = Math.min(fs, (halfH * LABEL_SHARE) / (2.2 + more));
   const outerLabelsFit = outerFs >= MIN_LABEL_FS;
   const rWidth = m.hasBreakout ? cfg.width * 0.24 : cfg.width * 0.5 - marginX;
-  const rHeight = halfH - (outerLabelsFit ? outerFs * 2.2 : fs * 0.5);
+  const rHeight = halfH - (outerLabelsFit ? outerFs * (2.2 + more) : fs * 0.5);
   // The radius stays positive: on a tiny frame the terms above go negative, which would mirror the wedges.
   // An exploded slice and its outside label move `rr * 0.08` outward, so the radius pays for that 8% here, not
   // the reservation above.
@@ -159,7 +163,7 @@ function pieFrame(cfg: ChartConfig, style: ChartStyle, decor: Decorations, m: Pi
   const r = Math.max(1, Math.min(rWidth, rHeight) / (explodes ? 1.08 : 1));
   // A doughnut is a ring: its slices stop at the hole's edge, and no disc is painted over the centre.
   const holeR = m.doughnut ? r * 0.55 : 0;
-  return { titleH, footH, cx, cy, r, holeR, outerFs, outerLabelsFit };
+  return { titleH, footH, cx, cy, r, holeR, outerFs, outerLabelsFit, more };
 }
 
 /**
@@ -197,7 +201,7 @@ function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number,
  */
 function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan {
   if (!f.outerLabelsFit) return { size: m.slices.map(() => null), dy: m.slices.map(() => 0) };
-  const radius = f.r + f.outerFs * 0.8;
+  const radius = f.r + f.outerFs * (0.8 + f.more / 2);
   const anchors = ringAnchors(
     m.slices.map((s) => s.v),
     m.denom,
@@ -222,7 +226,17 @@ function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan 
   // A crowd is never drawn larger than the names inside the wedges of the same pie: on a narrow chart those are
   // squeezed to a few points, and outside names twice their size would read as the ones that matter.
   const cap = outside.every(Boolean) ? f.outerFs : Math.max(MIN_LABEL_FS, Math.min(f.outerFs, ctx.insidePlan.fs));
-  return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside, fits, cap, ctx.shiftBoxes);
+  return placeOutsideLabels(
+    anchors,
+    f.outerFs,
+    1.25 + f.more,
+    f.cy - radius,
+    f.cy + radius,
+    outside,
+    fits,
+    cap,
+    ctx.shiftBoxes,
+  );
 }
 
 /**
@@ -251,7 +265,7 @@ function insidePlanner(
     const name = names(c);
     const full = sliceText(v, c);
     const mid = start + span / 2;
-    const px = f.cx + Math.sin((mid * Math.PI) / 180) * (f.r + f.outerFs * 0.8);
+    const px = f.cx + Math.sin((mid * Math.PI) / 180) * (f.r + f.outerFs * (0.8 + f.more / 2));
     const room = Math.sin((mid * Math.PI) / 180) >= 0 ? width - px : px;
     return {
       a0: start,
@@ -346,7 +360,9 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const inside = !!place;
   const other = c === "other";
   const label = ctx.sliceText(v, c);
-  const p = place ? { x: s.ecx + place.dx, y: s.ecy + place.dy } : outsideLabelAt(s, s.labelR + outerFs * 0.8);
+  const p = place
+    ? { x: s.ecx + place.dx, y: s.ecy + place.dy }
+    : outsideLabelAt(s, s.labelR + outerFs * (0.8 + frame.more / 2));
   const rightHalf = isRightHalf(mid);
   let lf = inside ? ctx.insidePlan.fs : (s.budget ?? outerFs);
   let room = inside ? Infinity : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);

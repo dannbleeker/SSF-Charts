@@ -1,12 +1,5 @@
-import { textWidth, type SceneNode, type TextNode, type WedgeNode } from "../scene";
-
-/** Where a label's ink is: its text laid in its box by its alignment, and the height of the letters rather than of the line. */
-function inkBox(t: TextNode) {
-  const w = textWidth(t.text, t.fontSize, t.bold);
-  const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
-  const m = t.y + t.h / 2;
-  return { x0: x, x1: x + w, y0: m - t.fontSize * 0.44, y1: m + t.fontSize * 0.57 };
-}
+import { type SceneNode, type TextNode, type WedgeNode } from "../scene";
+import { inkBoxOf } from "./pie-leaders";
 
 /** Whether (x, y) is on a wedge or ring segment as drawn. */
 function onWedge(w: WedgeNode, x: number, y: number): boolean {
@@ -31,7 +24,7 @@ export function slicesLabelledOverWedges(nodes: SceneNode[]): string[] {
   const out: string[] = [];
   for (const n of nodes) {
     if (n.kind !== "text" || !n.text || n.align === "center" || !/^label-/.test(n.name ?? "")) continue;
-    const b = inkBox(n);
+    const b = inkBoxOf(n);
     const over = wedges.some((w) =>
       [0, 0.25, 0.5, 0.75, 1].some((fx) =>
         [0, 0.5, 1].some((fy) => onWedge(w, b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy)),

@@ -230,6 +230,8 @@ export function updatedTargetsFor(
       left: t.left,
       top: t.top,
       partIds: ri === undefined ? undefined : tagged[ri]?.partIds,
+      // A picture is one shape, no group (`EditTarget.anchorIsNoGroup`). One the host refused was drawn as shapes.
+      ...(it.opts?.pictureBase64 && !pictureRefused.has(i) ? { anchorIsNoGroup: true as const } : {}),
       // The new anchor's own nonce, never the old one's: the old anchor is gone.
       ...(ri !== undefined && tagged[ri]?.nonce ? { nonce: tagged[ri]!.nonce } : {}),
       origin: { ...frameOriginAt(it.target, at), anchorLeft: t.left, anchorTop: t.top },

@@ -337,14 +337,15 @@ export function tagFirstShape(slideXml: string, rid: string, descr?: string, tit
   // `<p:nvGrpSpPr>`), so a whole-document replace renamed the tree and left the shape as "Text 0".
   const NAMED = new RegExp('(<p:cNvPr[^<>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
-  // The same alt text `groupSlideShapes` gives a group, unless the shape already carries its own (the skill's picture does, with line breaks made spaces).
-  const alt = altAttrs(descr, title);
+  // The same alt text `groupSlideShapes` gives a group. Each attribute only where the shape has none of its own: the skill's picture
+  // carries its description already (with line breaks made spaces) and no title.
   const tail = slideXml
     .slice(at)
     .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
-    .replace(/<p:cNvPr\b[^<>]*>/, (tag) =>
-      alt && !/\sdescr="/.test(tag) ? tag.replace(/\/?>$/, (end) => alt + end) : tag,
-    );
+    .replace(/<p:cNvPr\b[^<>]*>/, (tag) => {
+      const alt = altAttrs(/\sdescr="/.test(tag) ? undefined : descr, /\stitle="/.test(tag) ? undefined : title);
+      return tag.replace(/\/?>$/, (end) => alt + end);
+    });
   slideXml = head + tail;
   const empty = slideXml.indexOf("<p:nvPr/>", at);
   if (empty >= 0) {

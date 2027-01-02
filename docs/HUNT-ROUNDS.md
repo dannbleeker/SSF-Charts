@@ -184,3 +184,5 @@ How many issues each review round found, counted the same way every time. Source
 | 215 | 2 | 0 | 4 | 51 | 0 | One bug older (a sparkline's level through its last value), one and two nits from round 214 (callout list, band plate). |
 | 216 | 6 | 0 | 4 | 39 | 0 | Four bugs and one nit from round 215 (value line numbers and tails, band plates, the split level, one found live); a pasted column under a heading with a comma is older. |
 | 217 | 5 | 1 | 4 | 42 | 0 | From round 216: the pasted heading (two ways), the second callout turn. Older: a band name's narrow box, a value plate on a bubble. One rare combo label nit recorded, not fixed. Last round before the pause. |
+| 218 | 7 | 0 | 3 | 66 | 0 | Labels with a line break (many layouts, and a gantt's count), a hand-given size lost by Same scale and other redraws, a pasted heading with a unit, Stop on a silent PowerPoint, sloped lines of a generated file, the skill picture's title. |
+| 219 | 11 | 0 | 7 | 67 | 0 | A picture chart resized by hand (Same scale, the pane's size), Stop leaving loose shapes, names of two lines on six layouts, a skill chart's sloped lines and its origin, pasted unit headings. |
