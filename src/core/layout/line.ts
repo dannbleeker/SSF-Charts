@@ -631,17 +631,19 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   const fs = style.fontSize;
   const n = data.categories.length;
   const titleH = titleHeight(cfg, style);
-  const headerH = fs * 2.2 + extraLinesHeight(maxLineCount(data.categories), fs);
+  const { nameW, nameRoom, nameFs, lead } = bumpNames(cfg, style, decor);
+  // A name of several lines stands half its height above the top row and under the last.
+  const nameMore = extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), nameFs);
+  const headerH = fs * 2.2 + extraLinesHeight(maxLineCount(data.categories), fs) + nameMore / 2;
   const arrowH = arrowBandH(cfg, style, decor);
   const ranks = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const maxRank = maxOf(ranks, 1);
   // The last row's names reach a little under it, and a footnote stands under them.
-  const footH = Math.max(fs * 1.6, footnoteH(cfg, style, decor) + fs * 0.7);
+  const footH = Math.max(fs * 1.6, footnoteH(cfg, style, decor) + fs * 0.7) + nameMore / 2;
   // The top row is rank 1 unless the data holds something lower (a 0-based ranking, a negative). The range starts at
   // the lowest value there is, so every rank stays on the chart in its own row; clamping to 1 would put two ranks on
   // one row. Seeded with 1, so the documented ranking is unchanged.
   const minRank = minOf(ranks, 1);
-  const { nameW, nameRoom, nameFs, lead } = bumpNames(cfg, style, decor);
   const plot = fitPlot(cfg, {
     x: nameW,
     y: titleH + headerH + arrowH,
@@ -661,7 +663,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   if (headerFits)
     pushAll(
       nodes,
-      periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
+      periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH - nameMore / 2, {
         bold: true,
         color: style.text,
         name: (c) => `period-${c}`,
@@ -669,7 +671,6 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     );
 
   // Two lines that end on one rank have their names under each other, not on each other. Ranks a row apart stay where they are.
-  const nameMore = extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), nameFs);
   const nameGap = Math.min(nameFs * 1.25 + nameMore, maxRank === minRank ? Infinity : plot.h / (maxRank - minRank));
   const nameYs = (rankOf: (values: (number | null)[]) => number | null | undefined) =>
     placeEndLabels(
@@ -681,6 +682,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
       fs,
       cfg.height,
       nameGap,
+      nameMore,
     );
   // A name stands at an edge its line reaches: beside the last column, the name of a line that stopped earlier read as its rank
   // there. A line that reaches neither edge is named on the right, or it would have no name at all.

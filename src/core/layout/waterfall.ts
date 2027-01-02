@@ -339,7 +339,8 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
         ? r.y + r.h / 2 - outsideFs * 0.75
         : r.y - outsideFs * 1.45 - extraLinesHeight(lineCount(label), outsideFs),
     w: boxW,
-    h: outsideFs * 1.5,
+    // Above a bar the box grows upwards by the further lines with it, so the last line stays just over the bar.
+    h: outsideFs * 1.5 + (fits || H ? 0 : extraLinesHeight(lineCount(label), outsideFs)),
     text: cutLabel(label, number, outsideFs, b.isTotal, Math.max(1, boxW - 2)),
     number,
     fontSize: outsideFs,

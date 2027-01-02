@@ -213,14 +213,17 @@ export function placeEndLabels(
   fs: number,
   canvasH: number,
   minGap = fs * 1.5,
+  // What the further lines of the tallest label add to its box.
+  more = 0,
 ): (number | null)[] {
   const idx = ys
     .map((y, i) => ({ y, i }))
     .filter((e): e is { y: number; i: number } => e.y != null)
     .sort((a, b) => a.y - b.y);
-  // `y` is the label's CENTRE and the box is fs*1.5 tall, so half a box of headroom keeps it on the canvas.
-  const top = Math.max(plot.y, fs * 0.75);
-  const bottom = Math.min(plot.y + plot.h, canvasH - fs * 0.75);
+  // `y` is the label's CENTRE and the box is fs*1.5 tall and its further lines, so half a box of headroom keeps it on the canvas.
+  const half = fs * 0.75 + more / 2;
+  const top = Math.max(plot.y, half);
+  const bottom = Math.min(plot.y + plot.h, canvasH - half);
   for (let k = 1; k < idx.length; k++) idx[k].y = Math.max(idx[k].y, idx[k - 1].y + minGap);
   if (idx.length) {
     idx[idx.length - 1].y = Math.min(idx[idx.length - 1].y, bottom);
@@ -252,13 +255,15 @@ function slopeSeriesNodes(
   const { plot, xs, toY } = g;
   const { endLabel, rightLabel, gutterL, gutterR, lead, endFs, rightAt } = labels;
   // Names held apart by all their lines.
-  const gap = fs * 1.5 + extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), fs);
+  const more = extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), fs);
+  const gap = fs * 1.5 + more;
   const leftYs = placeEndLabels(
     data.series.map((s) => (s.values[0] == null ? null : toY(s.values[0]!))),
     plot,
     fs,
     cfg.height,
     gap,
+    more,
   );
   const rightYs = placeEndLabels(
     data.series.map((s) => (s.values[rightAt(s)] == null ? null : toY(s.values[rightAt(s)]!))),
@@ -266,6 +271,7 @@ function slopeSeriesNodes(
     fs,
     cfg.height,
     gap,
+    more,
   );
   const nodes: SceneNode[] = [];
   data.series.forEach((s, si) => {

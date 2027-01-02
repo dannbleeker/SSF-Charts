@@ -86,6 +86,8 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   if (titleN) nodes.push(titleN);
 
   const bandW = (v: number) => Math.max(2, (v / vMax) * plot.w);
+  // With a hair to spare: a font solved to fill the band exactly can come back a last bit over it.
+  const bandHolds = (em: number) => bandH + 1e-6 >= labelFs * em;
   const said = (c: number, d: Decorations) => {
     const text = stageLabel(cfg, d, fmt, raw[c] as number, values[0], c);
     const ink = textWidth(text, labelFs, true);
@@ -93,8 +95,8 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     return {
       text,
       w: ink + 6,
-      inside: w >= ink + 8 && bandH >= labelFs * (0.3 + inkLines(text)),
-      outside: cx + w / 2 + 4 + ink + 6 <= cfg.width && bandH >= labelFs * (0.15 + inkLines(text)),
+      inside: w >= ink + 8 && bandHolds(0.3 + inkLines(text)),
+      outside: cx + w / 2 + 4 + ink + 6 <= cfg.width && bandHolds(0.15 + inkLines(text)),
     };
   };
   // The number is what the label is for: where the whole does not fit, the names go before a number is cut, on every
@@ -144,7 +146,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       const { text: label, w: labelW } = at;
       const inside = at.inside || !at.outside;
       // A label of several lines that its band cannot hold is left out: drawn, it would run off the bar in white.
-      if (label && (inkLines(label) === 1 || bandH >= labelFs * (0.15 + inkLines(label))))
+      if (label && (inkLines(label) === 1 || bandHolds(0.15 + inkLines(label))))
         nodes.push({
           kind: "text",
           x: inside ? cx - w / 2 : cx + w / 2 + 4,

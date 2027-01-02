@@ -345,3 +345,109 @@ describe("a label with a line break, in the places round 218 found", () => {
     }
   });
 });
+
+describe("the further lines of a label are counted where it is placed", () => {
+  const over = (a: TextNode, b: TextNode) => struck([a, b]).length > 0;
+  const named = (nodes: SceneNode[], re: RegExp) => texts(nodes).filter((n) => re.test(n.name ?? ""));
+
+  it("keeps a waterfall label above its bar clear of the title", () => {
+    const cfg: ChartConfig = {
+      kind: "waterfall",
+      title: "Revenue bridge, price and volume effects",
+      width: 320,
+      height: 300,
+      style: { fontSize: 14 },
+      data: {
+        categories: ["Start\nFY25\nplan", "Price\nFY25\nplan", "Volume\nFY25\nplan", "Mix\nFY25\nplan", "End"],
+        series: [{ name: "Bridge", values: [100, -4, 3, -30, null] }],
+      },
+      decorations: { segmentLabels: true, totals: true, labelContent: ["category", "value"] },
+    };
+    const nodes = buildChart(cfg).nodes;
+    const title = named(nodes, /^title$/)[0];
+    for (const n of named(nodes, /^label-/)) expect(over(n, title), n.name).toBe(false);
+  });
+
+  it("keeps bump names clear of the period headers and inside the chart", () => {
+    const cfg: ChartConfig = {
+      kind: "line",
+      title: "Bump",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["January", "February", "March", "April"],
+        series: [
+          { name: "North\nregion\nand more", values: [1, 2, 1, 2] },
+          { name: "South\nregion\nand more", values: [2, 1, 2, 1] },
+        ],
+      },
+      decorations: { bump: true },
+    };
+    const nodes = buildChart(cfg).nodes;
+    const names = named(nodes, /^bump-label-/);
+    const heads = named(nodes, /^period-/);
+    expect(names.length).toBeGreaterThan(0);
+    for (const n of names) {
+      expect(ink(n).y + ink(n).h, `${n.name} under the chart`).toBeLessThanOrEqual(300.5);
+      for (const h of heads) expect(over(n, h), `${n.name} on ${h.name}`).toBe(false);
+    }
+  });
+
+  it("keeps slope names inside the chart", () => {
+    const cfg: ChartConfig = {
+      kind: "line",
+      width: 720,
+      height: 405,
+      title: "Gross margin",
+      decorations: { slope: true },
+      data: {
+        categories: ["2024", "2025"],
+        series: [
+          { name: "Nordics\nretail", values: [65, 81] },
+          { name: "Online\nretail", values: [65, 89] },
+        ],
+      },
+    };
+    for (const n of texts(buildChart(cfg).nodes)) expect(ink(n).y + ink(n).h, n.name).toBeLessThanOrEqual(405.5);
+  });
+
+  it("keeps every funnel number at a larger size that a smaller one had", () => {
+    const at = (w: number, h: number) => {
+      const cfg = structuredClone(sampleConfig("funnel"));
+      Object.assign(cfg, { width: w, height: h, style: { ...cfg.style, fontSize: 12 } });
+      return named(buildChart(cfg).nodes, /^stage-value-/).length;
+    };
+    expect(at(240, 150)).toBe(5);
+  });
+
+  it("puts butterfly headers of two lines inside the chart", () => {
+    const cfg = structuredClone(sampleConfig("butterfly"));
+    delete cfg.title;
+    cfg.data.series = cfg.data.series.map((s, i) => ({ ...s, name: `${i ? "Women" : "Men"}\n(thousands)` }));
+    Object.assign(cfg, { width: 480, height: 300 });
+    const headers = named(buildChart(cfg).nodes, /^header-/);
+    expect(headers).toHaveLength(2);
+    for (const n of headers) expect(n.y, n.name).toBeGreaterThanOrEqual(-0.01);
+  });
+
+  it("ends a pie's leader outside every line of its name", () => {
+    const cfg: ChartConfig = {
+      kind: "pie",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["Retail\n(region)", "Core\n(region)", "Online\n(region)", "Other\n(region)"],
+        series: [{ name: "R", values: [6, 10, 10, 908] }],
+      },
+    };
+    const nodes = buildChart(cfg).nodes;
+    const names = named(nodes, /^label-/).map((n) => ({ n, box: ink(n) }));
+    for (const l of nodes)
+      if (l.kind === "line" && l.name?.startsWith("leader-"))
+        for (const { n, box } of names)
+          expect(
+            l.x2 > box.x + 1 && l.x2 < box.x + box.w - 1 && l.y2 > box.y + 1 && l.y2 < box.y + box.h - 1,
+            `${l.name} ends in ${n.name}`,
+          ).toBe(false);
+  });
+});
