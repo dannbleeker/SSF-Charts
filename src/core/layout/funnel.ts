@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, textWidth, type SceneNode, maxLineInk } from "../scene";
+import { contrastInk, textWidth, type SceneNode, inkLines, maxLineInk } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
@@ -93,8 +93,8 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     return {
       text,
       w: ink + 6,
-      inside: w >= ink + 8 && bandH >= labelFs * 1.3,
-      outside: cx + w / 2 + 4 + ink + 6 <= cfg.width,
+      inside: w >= ink + 8 && bandH >= labelFs * (0.3 + inkLines(text)),
+      outside: cx + w / 2 + 4 + ink + 6 <= cfg.width && bandH >= labelFs * (0.15 + inkLines(text)),
     };
   };
   // The number is what the label is for: where the whole does not fit, the names go before a number is cut, on every
@@ -143,7 +143,8 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       const at = said(c, shown);
       const { text: label, w: labelW } = at;
       const inside = at.inside || !at.outside;
-      if (label)
+      // A label of several lines that its band cannot hold is left out: drawn, it would run off the bar in white.
+      if (label && (inkLines(label) === 1 || bandH >= labelFs * (0.15 + inkLines(label))))
         nodes.push({
           kind: "text",
           x: inside ? cx - w / 2 : cx + w / 2 + 4,

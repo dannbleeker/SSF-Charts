@@ -9,12 +9,19 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 217. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 218. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 218, labels of two lines** have their room also on waterfalls, funnels, dot and range charts, line, combo, slope and bump charts, heatmaps, waffles, gantts and pies, or are left out where it cannot be had. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
+- **Round 218, a chart resized by hand** keeps that size also when Same scale redraws its picture, when "Insert as picture" is ticked on it, and when a stuck Update rebuilds it. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
+- **Round 218, pasting** a column under a heading such as "Sales, DKKm" or "Share, pct." keeps it one column. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
+- **Round 218, Stop** also ends soon while PowerPoint says nothing about a batch of shapes or a repair's write. Tests: `test/a-stop-ends-a-draw-the-host-is-silent-on.test.ts`, `test/half-written-in-place-update-is-read-back.test.ts`.
+- **Round 218, a line chart made by the skill** takes its new colour at an update: its sloped lines are drawn as the add-in draws them. A line chart already on a slide is redrawn in full the first time. Test: `test/a-sloped-line-is-one-shape-in-every-writer.test.ts`.
+- **Round 218, small things.** A picture from the skill has a title in its alt text. A repair finds the "not complete" banner inside a group when a picture has the chart's name too, and Explode no longer asks a picture for its group. Tests: `test/one-shape-slide-carries-alt-text.test.ts`, `test/reconcile-index-writes-prove-their-slide.test.ts`, `test/explode-unconfirmed-is-not-gone.test.ts`.
+- **Fewer refused round trips on an ungrouped or picture chart.** PowerPoint refuses a whole sync that asks a shape that is no group for its group, and the add-in could ask it of a picture or an ungrouped chart, then try again. It now reads the shape's kind first and does not ask. The stand-in PowerPoint used by the tests now refuses the same way.
 - **Backlog, a label with a line break** now has room for both lines: its box holds them, and a name, a bar's number or a label beside a ring is made smaller, or left out, where its row or bar cannot take two lines. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
 - **Backlog, a scatter or bubble trajectory** runs through the markers where overlap relief has moved them. The relief cap and the size key now use the same ticks and legend position as the rest of the chart. Test: `test/a-scatter-trail-and-its-size-key.test.ts`.
 - **Backlog, a chart made by the skill** carries the fingerprint of what was drawn, so its first edit in the pane changes only the shapes that differ instead of redrawing the chart. Test: `test/fix-v3-datasheet-and-fingerprint.test.ts`.

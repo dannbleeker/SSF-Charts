@@ -194,6 +194,7 @@ export type { GroupMembers } from "./group-members";
 export { rawRead } from "./shape-evidence";
 export type { SeenOnTheSlide, RawShape, HostEvidence } from "./shape-evidence";
 export { keepResizedSize } from "./in-place";
+export { atSlideSize } from "./size-on-slide";
 export { applyNodeInPlace } from "./shape-draw";
 export {
   readDeckStyle,

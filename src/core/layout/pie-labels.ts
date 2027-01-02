@@ -1,8 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { clipTextToFrame, cutName, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import { clipTextToFrame, cutName, extraLinesHeight, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, shareDecimals } from "../format";
-import { MIN_LABEL_FS } from "./frame";
+import { MIN_LABEL_FS, pointLabelLines } from "./frame";
 
 /** A point held inside the chart's own box — for chrome that hangs off the ring. */
 export function clampToFrame(p: { x: number; y: number }, cfg: ChartConfig): { x: number; y: number } {
@@ -462,4 +462,15 @@ export function sliceLabeller(
       fmt,
       percentDecimals: shareDecimals(v / denom, authoredDecimals(cfg.numberFormat)),
     });
+}
+
+/**
+ * How much taller than one line a slice's label stands, in its own font sizes: a category or series name with a line
+ * break takes its lines wherever the label writes it. The band beside the ring and the room between two labels pay for it.
+ */
+export function sliceLabelMoreEm(cfg: ChartConfig, decor: Decorations): number {
+  if (!decor.segmentLabels) return 0;
+  const parts = decor.labelContent ?? ["category", "percent"];
+  const names = [cfg.data.series[0]?.name ?? ""];
+  return extraLinesHeight(pointLabelLines({ labelContent: parts }, names, cfg.data.categories), 1);
 }

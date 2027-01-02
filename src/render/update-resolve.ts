@@ -476,7 +476,8 @@ async function membersOfBegunGroups<
 >(context: PowerPoint.RequestContext, charts: E[]): Promise<Map<E, PowerPoint.ShapeScopedCollection>> {
   const members = new Map<E, PowerPoint.ShapeScopedCollection>();
   for (const e of charts) {
-    if (!e.it.opts?.pictureBase64 || e.groupMembers || e.parts.length || e.reacquired) continue;
+    if (!e.it.opts?.pictureBase64 || e.it.target.anchorIsNoGroup || e.groupMembers || e.parts.length || e.reacquired)
+      continue;
     const queued = e.wasScene && isBegun(tagValue(e.wasScene)) ? queueGroupMembers(e.old) : undefined;
     if (queued) members.set(e, queued);
   }
@@ -544,7 +545,7 @@ export async function resolveChartsToUpdate(
     // checked. A chart that arrives carrying parts never queues `.group`, so the parts-list repair may remove the cost; left until
     // measured.
     // Nor does one that is a picture now (Explode knows), or is about to be one: neither is written in place.
-    const grouped = !parts.length && !it.opts?.ofPicture && !it.opts?.pictureBase64;
+    const grouped = !parts.length && !it.target.anchorIsNoGroup && !it.opts?.ofPicture && !it.opts?.pictureBase64;
     const groupMembers = grouped ? queueGroupMembers(old) : undefined;
     return { it, k, old, parts, groupMembers, ...tags };
   });

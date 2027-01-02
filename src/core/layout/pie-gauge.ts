@@ -13,6 +13,7 @@ import {
   leaderNode,
   neighbourBudget,
   ringAnchors,
+  sliceLabelMoreEm,
   sliceLabeller,
   type RingLabel,
 } from "./pie-labels";
@@ -44,9 +45,12 @@ function gaugeLabelSizes(
   r: number,
   fs: number,
   enabled: boolean,
+  /** How far beyond one line a slice's label stands, in its font sizes (`sliceLabelMoreEm`). */
+  more: number,
 ): (number | null)[] {
   if (!enabled) return values.map(() => null);
-  return neighbourBudget(ringAnchors(values, denom, 180, 270, cx, cy, r + fs * GAUGE_LABEL_OUT), fs, GAUGE_LABEL_BOX);
+  const ring = ringAnchors(values, denom, 180, 270, cx, cy, r + fs * (GAUGE_LABEL_OUT + more / 2));
+  return neighbourBudget(ring, fs, GAUGE_LABEL_BOX + more);
 }
 
 /** The arc's centre and radii. */
@@ -56,6 +60,8 @@ interface GaugeFrame {
   cy: number;
   r: number;
   innerR: number;
+  /** How far beyond one line a slice's label stands, in its font sizes. */
+  more: number;
 }
 
 /**
@@ -90,14 +96,15 @@ function gaugeFrame(
    * the flat side, and no label needs the vertical clamp. A gauge with no slice labels needs neither and keeps
    * `fs * 0.3`, and so does one too short to pay for the band and still leave the arc its 20pt floor.
    */
-  const hang = fs * (GAUGE_LABEL_BOX / 2);
-  const fullBand = fs * GAUGE_LABEL_OUT + hang;
+  const more = sliceLabelMoreEm(cfg, decor);
+  const hang = fs * ((GAUGE_LABEL_BOX + more) / 2);
+  const fullBand = fs * (GAUGE_LABEL_OUT + more / 2) + hang;
   const banded = !!decor.segmentLabels && availH - fullBand - hang >= 20;
   const band = banded ? fullBand : fs * 0.3;
   const rMax = banded ? Math.min(availH * 0.82, availH - band - hang) : Math.min(availH * 0.82, availH - band);
   const r = Math.max(20, Math.min(cfg.width / 2 - sideMargin, rMax));
   const cy = titleH + r + band; // arc peak below the label band, flat side at cy
-  return { cx, cy, r, innerR: r * 0.58 };
+  return { cx, cy, r, innerR: r * 0.58, more };
 }
 
 /** The big total's font size and box, which both the labels and the node itself are placed against. */
@@ -162,14 +169,15 @@ function gaugeSliceLabel(
   v: number,
 ): GaugeLabel | null {
   const fs = style.fontSize;
-  const { cx, cy, r } = frame;
-  const p = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
+  const { cx, cy, r, more } = frame;
+  const box = GAUGE_LABEL_BOX + more;
+  const p = polar(cx, cy, r + fs * (GAUGE_LABEL_OUT + more / 2), mid);
   // Starts from the neighbour budget rather than the chart font; the frame fit below narrows it further.
   if (budget == null) return null;
   const rightHalf = isRightHalf(mid);
   const room = (rightHalf ? cfg.width - p.x : p.x) - 4;
   const top = titleInkBottom(cfg, style);
-  let lf = Math.min(budget, (cfg.height - top) / GAUGE_LABEL_BOX);
+  let lf = Math.min(budget, (cfg.height - top) / box);
   const readable = Math.min(READABLE_FS, lf);
   while (lf > readable && textWidth(label, lf) > room) lf = Math.max(readable, lf - 0.5);
   const shown = fit(lf, room);
@@ -181,22 +189,17 @@ function gaugeSliceLabel(
   const lx = rightHalf ? p.x : p.x - w;
   // Clamped vertically between the title's ink and the foot (the fit above made sure there is a box's height between
   // them): a slice near the flat side would hang below a short chart, one near the top would sit in the title's band.
-  const ly = Math.max(top, Math.min(cfg.height - lf * GAUGE_LABEL_BOX, p.y - lf * (GAUGE_LABEL_BOX / 2)));
+  const ly = Math.max(top, Math.min(cfg.height - lf * box, p.y - lf * (box / 2)));
   // THE CENTRE TOTAL WINS. Its box is clamped into the chart too, and on a short gauge that carries it down into this
   // band. A slice name goes with its leader (an orphaned stub is worse than no pointer).
-  if (
-    lx < totalBox.x + totalBox.w &&
-    totalBox.x < lx + w &&
-    ly < totalBox.y + totalBox.h &&
-    totalBox.y < ly + lf * GAUGE_LABEL_BOX
-  )
+  if (lx < totalBox.x + totalBox.w && totalBox.x < lx + w && ly < totalBox.y + totalBox.h && totalBox.y < ly + lf * box)
     return null;
   const node: TextNode = {
     kind: "text",
     x: lx,
     y: ly,
     w,
-    h: lf * GAUGE_LABEL_BOX,
+    h: lf * box,
     text: shown,
     fontSize: lf,
     color: style.text,
@@ -211,7 +214,7 @@ function gaugeSliceLabel(
     inside: false,
     rightHalf,
     px: p.x,
-    cy: ly + (lf * GAUGE_LABEL_BOX) / 2,
+    cy: ly + (lf * box) / 2,
     room,
     v,
   };
@@ -247,7 +250,7 @@ export function layoutGauge(
 
   const totalText = formatNumber(total, fmt);
   const centre = gaugeTotal(cfg, style, frame, totalText);
-  const gaugeFs = gaugeLabelSizes(values, denom, cx, cy, r, fs, !!decor.segmentLabels);
+  const gaugeFs = gaugeLabelSizes(values, denom, cx, cy, r, fs, !!decor.segmentLabels, frame.more);
 
   const ringLabels: RingLabel[] = [];
   let angle = 270; // start at 9 o'clock, sweep clockwise over the top to 3 o'clock

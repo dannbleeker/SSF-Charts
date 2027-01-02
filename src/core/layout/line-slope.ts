@@ -1,6 +1,6 @@
 /** The slope chart: the before/after comparison of a line chart with `decorations.slope`. Split out of `line.ts`. */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { ellipsizeName, textWidth, type SceneNode } from "../scene";
+import { ellipsizeName, extraLinesHeight, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
@@ -251,17 +251,21 @@ function slopeSeriesNodes(
   const n = data.categories.length;
   const { plot, xs, toY } = g;
   const { endLabel, rightLabel, gutterL, gutterR, lead, endFs, rightAt } = labels;
+  // Names held apart by all their lines.
+  const gap = fs * 1.5 + extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), fs);
   const leftYs = placeEndLabels(
     data.series.map((s) => (s.values[0] == null ? null : toY(s.values[0]!))),
     plot,
     fs,
     cfg.height,
+    gap,
   );
   const rightYs = placeEndLabels(
     data.series.map((s) => (s.values[rightAt(s)] == null ? null : toY(s.values[rightAt(s)]!))),
     plot,
     fs,
     cfg.height,
+    gap,
   );
   const nodes: SceneNode[] = [];
   data.series.forEach((s, si) => {
@@ -357,7 +361,7 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const labels = slopeLabels(cfg, style, decor, fmt);
 
   const titleH = titleHeight(cfg, style);
-  const headerH = fs * 1.5; // period labels above the rails
+  const headerH = fs * 1.5 + extraLinesHeight(maxLineCount(cfg.data.categories), fs); // period labels above the rails
   const arrowH = arrowBandH(cfg, style, decor);
   // Through `fitPlot`, like every other layout: subtracting the chrome directly would give a frame too short for it a
   // NEGATIVE height, which is an inverted axis (`toY` mapping larger values downward), not a small plot.

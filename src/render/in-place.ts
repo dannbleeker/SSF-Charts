@@ -59,6 +59,12 @@ const IN_PLACE_WRITES_PER_SYNC = 6;
 const KEPT_MIN_WIDTH = 80;
 const KEPT_MIN_HEIGHT = 60;
 
+/** A hand-given size in tenths of a point (what the host reads back), or null where it is too small to lay a chart out in. */
+export function keptSize(width: number, height: number): { width: number; height: number } | null {
+  if (width < KEPT_MIN_WIDTH || height < KEPT_MIN_HEIGHT) return null;
+  return { width: Math.round(width * 10) / 10, height: Math.round(height * 10) / 10 };
+}
+
 /**
  * The redraw that keeps the person's size. `tryInPlaceUpdate` declines to write geometry onto a chart the person has resized, and a
  * redraw at the config's size would snap it back to the size it was DRAWN at; an edit after a resize keeps the resize, so the redraw
@@ -93,7 +99,7 @@ export function keepResizedSize(
     const asked = JSON.parse(tagData) as ChartConfig;
     if (sceneFingerprint(buildStoredScene(asked)) !== sceneFingerprint(it.scene)) return null;
     const size = { width: fit(prev.width, scale.x), height: fit(prev.height, scale.y) };
-    if (size.width < KEPT_MIN_WIDTH || size.height < KEPT_MIN_HEIGHT) return null;
+    if (!keptSize(size.width, size.height)) return null;
     const kept = { ...asked, ...size };
     trace("draw", "redrawing at the size the user gave the chart", {
       drawn: [prev.width, prev.height],

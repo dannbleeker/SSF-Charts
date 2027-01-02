@@ -4,7 +4,7 @@
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { BoxHash } from "../grid";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { extraLinesHeight, inkLines, lineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { bandFontSize, DOT_R, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
 export { DOT_R };
@@ -123,19 +123,21 @@ function dotLabel(
   const lineEnd = ctx.sideways ? dotLineEnd(barStyle, si, c, ctx.series, ctx.frame, ctx.qOf, ctx.baseline) : null;
   const beside = labelBesidePoint(ptX, label, fs, dotR + 2, ctx.canvasW);
   let size = fs;
-  let y = ptY - fs * 0.7;
+  // A name with a line break is a number on more lines: all of them are in the box, and in the ink held clear below.
+  const more = (at: number) => extraLinesHeight(lineCount(label), at);
+  let y = ptY - fs * 0.7 - more(fs) / 2;
   if (lineEnd != null) {
     const ink = textWidth(label, fs);
     const x0 = beside.align === "left" ? beside.x : beside.x + beside.w - ink;
-    const lifted = bandFontSize(fs, pitch - dotR - 3, 1.6);
+    const lifted = bandFontSize(fs, pitch - dotR - 3, 0.6 + inkLines(label));
     if (lifted > 0 && x0 < Math.max(ptX, lineEnd) && x0 + ink > Math.min(ptX, lineEnd)) {
       size = lifted;
       // The ink of a `valign: middle` label reaches 0.57 of its size below the
       // centre of its box (the rule the frame gate measures by).
-      y = ptY - LINE_CLEAR - lifted * (0.7 + 0.57);
+      y = ptY - LINE_CLEAR - lifted * (0.7 + 0.57) - more(lifted);
     }
   }
-  return { ...beside, y, h: size * 1.4, text: label, fontSize: size, color: ctx.color, valign: "middle" };
+  return { ...beside, y, h: size * 1.4 + more(size), text: label, fontSize: size, color: ctx.color, valign: "middle" };
 }
 
 /** What `dotLabel` needs of the chart, which does not change from one dot to the next. */
@@ -172,8 +174,12 @@ const inkOf = (t: TextNode): Ink => {
   const w = textWidth(t.text, t.fontSize);
   const x0 = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
   const cy = t.y + t.h / 2;
-  return { x0, x1: x0 + w, y0: cy - t.fontSize * 0.6, y1: cy + t.fontSize * 0.6 };
+  const half = inkHalf(t);
+  return { x0, x1: x0 + w, y0: cy - half, y1: cy + half };
 };
+
+/** Half the height of a label's ink, all its lines counted. */
+const inkHalf = (t: TextNode) => t.fontSize * 0.6 + extraLinesHeight(lineCount(t.text), t.fontSize) / 2;
 
 /**
  * The marks filed by where their ink is (`BoxHash`), so a label is held against what stands where it would stand and
@@ -249,11 +255,11 @@ const MAX_ASKS = 3_000_000;
  * under it, then a dot's width further over and under. Upright (`zero` given), last, on either side of the dot just
  * clear of the baseline at `zero`: a dot at or near it has the line through every place level with it, its own side first.
  */
-function elsewhere(t: TextNode, dot: Ink, zero: number | null): TextNode[] {
+function elsewhere(t: TextNode, dot: Ink, zero: number | null, floor: number): TextNode[] {
   const w = textWidth(t.text, t.fontSize) + 4;
   const cx = (dot.x0 + dot.x1) / 2;
   const cy = (dot.y0 + dot.y1) / 2;
-  const rise = DOT_R + 2 + t.fontSize * 0.6;
+  const rise = DOT_R + 2 + inkHalf(t);
   const over = { ...t, w, align: "center" as const, x: cx - w / 2 };
   const left = { ...t, w, align: "right" as const, x: cx - (DOT_R + 2) - w };
   const right = { ...t, w, align: "left" as const, x: cx + DOT_R + 2 };
@@ -266,12 +272,14 @@ function elsewhere(t: TextNode, dot: Ink, zero: number | null): TextNode[] {
     { ...over, y: cy - rise - 2 * DOT_R - t.h / 2 },
     { ...over, y: cy + rise + 2 * DOT_R - t.h / 2 },
   ];
+  // A dot at the foot of the plot, whose label of several lines would stand in the names below: raised beside it.
+  if (cy + inkHalf(t) > floor)
+    for (const side of [own, other]) places.push({ ...side, y: floor - inkHalf(t) - t.h / 2 });
   // Only a dot close to the line: further off, a number there would read as another's.
   if (zero != null && Math.abs(cy - zero) < t.fontSize * 2) {
-    // The ink reaches 0.6 of the font size either side of the box's middle, and the line half a point either side of zero.
-    const clear = t.fontSize * 0.6 + 0.6 + t.h / 2;
-    for (const y of [zero - clear, zero + 0.6 + t.fontSize * 0.6 - t.h / 2])
-      places.push({ ...own, y }, { ...other, y });
+    // The ink reaches `inkHalf` either side of the box's middle, and the line half a point either side of zero.
+    const clear = inkHalf(t) + 0.6 + t.h / 2;
+    for (const y of [zero - clear, zero + 0.6 + inkHalf(t) - t.h / 2]) places.push({ ...own, y }, { ...other, y });
   }
   return places;
 }
@@ -331,12 +339,16 @@ export function separateDotLabels(
       );
     };
     const met = blocked(label, true);
-    if (!met && (sideways || mine.x1 <= frame.x + frame.w + 1)) return true;
+    // One line may reach below the plot (the category names start lower); a label of several would stand in them.
+    const low = lineCount(label.text) > 1 && mine.y1 > frame.y + frame.h;
+    if (!met && !low && (sideways || mine.x1 <= frame.x + frame.w + 1)) return true;
     // At its own size, then a fifth smaller.
     const to = [1, 0.8]
-      .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot, sideways ? null : zero))
+      .flatMap((k) =>
+        elsewhere({ ...label, fontSize: label.fontSize * k }, dot, sideways ? null : zero, frame.y + frame.h),
+      )
       .find((t) => inPlot(inkOf(t)) && !blocked(t, t.align !== "center") && ownRow(t, dot));
-    if (!to) return !met || !blocked(label, true, false);
+    if (!to) return !low && (!met || !blocked(label, true, false));
     nodes[mine.at] = to;
     Object.assign(mine, inkOf(to));
     grid.file(mine);
@@ -452,7 +464,8 @@ export function dotMarkNodes(
      * last off the foot of the chart. Upright the next category is a column away and `fs` stands. Dropped rather
      * than clamped past the floor: `bandFontSize` answers 0 below `MIN_LABEL_FS`.
      */
-    const dotFs = H ? bandFontSize(m.fs, barStyle === "range" ? m.pitch : r.h, 1.4) : m.fs;
+    const lines = m.label == null ? 1 : inkLines(m.label);
+    const dotFs = H ? bandFontSize(m.fs, barStyle === "range" ? m.pitch : r.h, 0.4 + lines) : m.fs;
     const label = dotFs > 0 ? dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch) : null;
     if (label)
       nodes.push({

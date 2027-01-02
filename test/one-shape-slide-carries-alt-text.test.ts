@@ -35,6 +35,11 @@ describe("a slide with exactly one shape carries the chart's alt text", () => {
     expect(out).not.toContain("other");
   });
 
+  it("and adds the title to a shape that has a description of its own and no title", () => {
+    const out = tagFirstShape(slide('<p:cNvPr id="2" name="Text 0" descr="mine"/>'), "rId7", "other", "Sales");
+    expect(out).toContain(`descr="mine" title="Sales"`);
+  });
+
   it("a titled all-zero pie in a deck has one shape and its description on it", async () => {
     const cfg: ChartConfig = {
       kind: "pie",

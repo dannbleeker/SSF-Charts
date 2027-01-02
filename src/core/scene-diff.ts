@@ -37,9 +37,15 @@ export function isUpdatableKind(kind: SceneNode["kind"]): boolean {
  *
  * FNV-1a over the same JSON the diff compares, so the hash cannot disagree with the comparison it guards. Not a
  * security boundary: a forged fingerprint only buys the redraw path.
+ *
+ * A scene with a solid sloped line is marked apart: a chart a generated file drew before such a line became a turned
+ * rectangle holds a line shape there, which a write of the fill does not recolour, so it is redrawn once.
  */
 export function sceneFingerprint(scene: Scene): string {
-  const text = JSON.stringify([scene.width, scene.height, scene.nodes]);
+  const sloped = scene.nodes.some(
+    (n) => n.kind === "line" && segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, true).kind === "bar",
+  );
+  const text = JSON.stringify([scene.width, scene.height, scene.nodes, ...(sloped ? ["slopedAsRect"] : [])]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

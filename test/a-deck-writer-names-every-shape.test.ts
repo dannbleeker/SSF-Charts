@@ -7,6 +7,7 @@ import {
   dashKind,
   sampleConfig,
   symbolPreset,
+  segmentShape,
 } from "../src/index";
 import { makeAddNode } from "../skill/scripts/pptx-paint.mjs";
 
@@ -20,7 +21,7 @@ it("hands the deck writer the engine's name for every shape", () => {
     addShape: (_: string, o: { objectName?: string }) => names.push(o.objectName),
     addText: (_: string, o: { objectName?: string }) => names.push(o.objectName),
   };
-  const add = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
+  const add = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape });
   for (const { kind } of CHART_KINDS) {
     const { nodes } = buildChart(sampleConfig(kind));
     names.length = 0;

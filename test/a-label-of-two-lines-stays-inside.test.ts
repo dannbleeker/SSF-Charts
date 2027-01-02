@@ -92,3 +92,256 @@ describe("a label with a line break", () => {
     },
   );
 });
+
+/** `kind`'s sample, or `data`, with more laid over it: the cases round 218 found. */
+function made(kind: ChartKind, W: number, H: number, more: Partial<ChartConfig> = {}): ChartConfig {
+  return { ...structuredClone(sampleConfig(kind)), ...more, width: W, height: H };
+}
+
+const named = (cfg: ChartConfig, of: (s: string) => string) => {
+  cfg.data.categories = cfg.data.categories.map(of);
+  return cfg;
+};
+
+const lineData = (names: string[], values: number[][], categories: string[]) => ({
+  categories,
+  series: names.map((name, i) => ({ name, values: values[i] })),
+});
+
+const SHOWN = { segmentLabels: true, labelContent: ["series", "value"] as ("series" | "value")[] };
+
+const CASES: [string, ChartConfig][] = [
+  [
+    "a line's point label under the title",
+    {
+      kind: "line",
+      width: 480,
+      height: 260,
+      title: "Combined revenue and gross margin for the full year, all markets, m DKK",
+      data: lineData(["Gross\nmargin %"], [[100, 95, 80]], ["Q1", "Q2", "Q3"]),
+      decorations: SHOWN,
+    },
+  ],
+  [
+    "a combo line label at a set maximum",
+    {
+      kind: "combo",
+      width: 480,
+      height: 220,
+      scale: { min: 0, max: 100 },
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: "Rev", values: [50, 60, 70] },
+          { name: "Gross\nmargin", type: "line", values: [80, 95, 100] },
+        ],
+      },
+      decorations: SHOWN,
+    },
+  ],
+  [
+    "a sideways combo's line labels",
+    {
+      kind: "combo",
+      horizontal: true,
+      width: 480,
+      height: 300,
+      data: {
+        categories: Array.from({ length: 18 }, (_, i) => `M${i + 1}`),
+        series: [
+          { name: "Rev", values: Array.from({ length: 18 }, (_, i) => 50 + i) },
+          { name: "Gross\nmargin", type: "line", values: Array.from({ length: 18 }, (_, i) => 80 + (i % 3)) },
+        ],
+      },
+      decorations: SHOWN,
+    },
+  ],
+  [
+    "a slope chart's names",
+    {
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: lineData(
+        ["North\nregion", "South\nregion", "East\nregion"],
+        [
+          [40, 50],
+          [42, 52],
+          [10, 20],
+        ],
+        ["2022", "2023"],
+      ),
+      decorations: { slope: true },
+    },
+  ],
+  [
+    "a bump chart's period headers",
+    {
+      kind: "line",
+      width: 480,
+      height: 200,
+      data: lineData(
+        ["A", "B", "C"],
+        [
+          [9, 8, 7],
+          [5, 6, 8],
+          [1, 2, 3],
+        ],
+        ["Q1\nFY24", "Q2\nFY24", "Q3\nFY24"],
+      ),
+      decorations: { bump: true },
+    },
+  ],
+  ["a heatmap's column names", named(made("heatmap", 480, 300), (c) => `${c}\n2025`)],
+  ["a waffle's legend", named(made("waffle", 480, 300), (c) => `${c}\nmore`)],
+  ["a doughnut's outside labels", named(made("doughnut", 480, 320), (c) => `${c}\nsecond\nthird`)],
+  ["a pie's outside labels", named(made("pie", 480, 320), (c) => `${c}\nsecond\nthird`)],
+];
+
+describe("a label with a line break, in the places round 218 found", () => {
+  it.each(CASES)("stays on the chart and off the other text: %s", (_name, cfg) => {
+    const found = texts(buildChart(cfg).nodes);
+    for (const n of found) {
+      const b = ink(n);
+      expect(b.y, n.name).toBeGreaterThanOrEqual(-1);
+      expect(b.y + b.h, n.name).toBeLessThanOrEqual(cfg.height + 1);
+    }
+    expect(struck(found)).toEqual([]);
+  });
+
+  /** A text whose letters a mark drawn after it stands on. */
+  const covered = (cfg: ChartConfig, marks: RegExp) => {
+    const nodes = buildChart(cfg).nodes;
+    return nodes.flatMap((n, i) => {
+      if (n.kind !== "text") return [];
+      const t = ink(n);
+      const over = nodes
+        .slice(i + 1)
+        .some(
+          (r) =>
+            r.kind === "rect" &&
+            marks.test(r.name ?? "") &&
+            t.x < r.x + r.w - 1 &&
+            r.x < t.x + t.w - 1 &&
+            t.y < r.y + r.h - 1 &&
+            r.y < t.y + t.h - 1,
+        );
+      return over ? [n.name] : [];
+    });
+  };
+
+  it("keeps a heatmap's column names clear of its cells", () => {
+    expect(
+      covered(
+        named(made("heatmap", 480, 300), (c) => `${c}\n2025`),
+        /cell/,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps a gantt's bracket names clear of the bracket", () => {
+    const cfg = structuredClone(sampleConfig("gantt"));
+    for (const s of cfg.data.series) if (/bracket/i.test(s.name)) s.name = `${s.name}\nmore`;
+    cfg.data.categories = cfg.data.categories.map((c) => c);
+    const nodes = buildChart({ ...cfg, width: 480, height: 300 }).nodes;
+    const names = nodes.filter((n): n is TextNode => n.kind === "text" && /^bracket-label/.test(n.name ?? ""));
+    for (const n of names) {
+      const b = ink(n);
+      for (const l of nodes)
+        if (l.kind === "line" && /^bracket-\d/.test(l.name ?? "") && n.name?.endsWith(l.name!.slice(8)))
+          expect(b.y + b.h).toBeLessThanOrEqual(l.y1 + 1);
+    }
+  });
+
+  it("keeps a gantt's row text and remarks where no one cell has more lines than two", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => `Task ${i}\n(phase)|Ann\nLee|in\nreview`);
+    const cfg = structuredClone(sampleConfig("gantt"));
+    cfg.data.categories = rows;
+    cfg.data.series = cfg.data.series.slice(0, 2).map((s) => ({ ...s, values: rows.map((_, i) => i + 1) }));
+    const found = texts(buildChart({ ...cfg, width: 480, height: 300 }).nodes);
+    expect(found.filter((n) => n.name?.startsWith("remark")).length).toBeGreaterThan(0);
+  });
+
+  /** A value label that reaches from its own bar's edge into the bar, or off a bar its white ink needs. */
+  it.each([false, true])("keeps a waterfall's two-line label on or clear of its bar (sideways %s)", (horizontal) => {
+    const values = [100, 4, -3, 2, 3, -2, 4, 2];
+    const cfg: ChartConfig = {
+      kind: "waterfall",
+      horizontal,
+      width: 480,
+      height: horizontal ? 180 : 300,
+      data: lineData(
+        ["v"],
+        [values],
+        values.map((_, i) => `South\nAsia ${i}`),
+      ),
+      decorations: { segmentLabels: true, labelContent: ["category", "value"], categoryAxis: !horizontal },
+    };
+    const nodes = buildChart(cfg).nodes;
+    for (const n of texts(nodes).filter((t) => /^label-\d+$/.test(t.name ?? ""))) {
+      const c = n.name!.slice(6);
+      const bar = nodes.find((r) => r.kind === "rect" && (r.name ?? "").startsWith(`bar-${c}`));
+      if (!bar || bar.kind !== "rect") continue;
+      const t = ink(n);
+      const inside = t.y >= bar.y - 1 && t.y + t.h <= bar.y + bar.h + 1;
+      const clear =
+        t.y + t.h <= bar.y + 1 || t.y >= bar.y + bar.h - 1 || t.x >= bar.x + bar.w - 1 || t.x + t.w <= bar.x + 1;
+      expect(inside || clear, `${n.name} ${JSON.stringify([t, bar])}`).toBe(true);
+    }
+  });
+
+  it("keeps a funnel's two-line series name inside its bands, or leaves the names out", () => {
+    const values = [100, 90, 80, 70, 60, 50, 45, 40];
+    const cfg: ChartConfig = {
+      kind: "funnel",
+      width: 480,
+      height: 260,
+      data: lineData(
+        ["Deals\nFY26"],
+        [values],
+        values.map((_, i) => `Stage ${i}`),
+      ),
+      decorations: { segmentLabels: true, labelContent: ["series", "value"] },
+    };
+    const nodes = buildChart(cfg).nodes;
+    for (const n of texts(nodes).filter((t) => /^stage-value/.test(t.name ?? ""))) {
+      const band = nodes.find((r) => r.name === n.name!.replace("stage-value", "stage"));
+      if (!band || band.kind !== "rect") continue;
+      const t = ink(n);
+      expect(t.y >= band.y - 1 && t.y + t.h <= band.y + band.h + 1, `${n.name}`).toBe(true);
+    }
+  });
+
+  it("keeps a lollipop's two-line label off its dot and the category names", () => {
+    const cfg: ChartConfig = {
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      data: lineData(
+        ["North\nEurope", "Latin\nAmerica"],
+        [
+          [40, 30, -20, 25],
+          [12, 8, 6, 9],
+        ],
+        ["A", "B", "C", "D"],
+      ),
+      decorations: { barStyle: "lollipop", segmentLabels: true, labelContent: ["series", "value"] },
+    };
+    const nodes = buildChart(cfg).nodes;
+    expect(nodes.some((d) => d.kind === "ellipse")).toBe(true);
+    const found = texts(nodes).filter((t) => /^(label|category)-/.test(t.name ?? ""));
+    expect(struck(found)).toEqual([]);
+    for (const n of found.filter((t) => /^label-/.test(t.name!))) {
+      const t = ink(n);
+      for (const d of nodes)
+        if (d.kind === "ellipse")
+          expect(
+            t.x < d.cx + d.rx - 1 &&
+              d.cx - d.rx < t.x + t.w - 1 &&
+              t.y < d.cy + d.ry - 1 &&
+              d.cy - d.ry < t.y + t.h - 1,
+            `${n.name} on ${d.name}`,
+          ).toBe(false);
+    }
+  });
+});

@@ -22,10 +22,11 @@ import {
   withSlideDeselected,
   heldChartInUserGroup,
   type EditTarget,
+  atSlideSize,
 } from "../render/powerpoint";
 import { isTimeout } from "../render/host-deadline";
+import { buildStoredScene } from "../render/scene-limit";
 import { chartPicture, rasterizeScene } from "./chart-picture";
-import { atPictureSize } from "./picture-size";
 import {
   explainRefusedLookup,
   hostStalledHelp,
@@ -125,6 +126,19 @@ async function swapGate(
   return seen.complete && (await slideHoldsOnlyChart(target.slideId, target)) ? "swap" : "no";
 }
 
+/** The scene and tag of a redraw at the size the chart stands at on the slide (`atSlideSize`), or as they were asked. */
+async function asOnTheSlide(
+  scene: Scene,
+  target: EditTarget,
+  opts: { tagData?: string; pictureBase64?: string },
+): Promise<{ scene: Scene; opts: typeof opts }> {
+  const sized =
+    opts.tagData && !opts.pictureBase64 ? await atSlideSize(JSON.parse(opts.tagData) as ChartConfig, target) : null;
+  return sized
+    ? { scene: buildStoredScene(sized), opts: { ...opts, tagData: JSON.stringify(sized) } }
+    : { scene, opts };
+}
+
 /**
  * Update a chart in place without asking the live canvas to do the impossible: redrawing replaces every shape on the
  * slide that is on screen, and PowerPoint web may not answer ("did not respond while drawing shapes 1-10 of 39").
@@ -197,6 +211,8 @@ async function updateChartResilient(
     };
   if (gate !== "swap" && gate !== "no") return { next: gate };
   const swapOffered = gate === "swap";
+  // Neither rung below writes onto the chart's shapes, so a size the person gave it is read here.
+  const sized = await asOnTheSlide(scene, target, opts);
   // A Stop pressed while the gate waited is not a "no" to try the next rung. The error keeps what the stall carried.
   if (isStopRequested()) throw asStopped(stall);
   if (swapOffered) {
@@ -204,7 +220,8 @@ async function updateChartResilient(
       note("Rebuilding that slide…", "busy");
       // At the frame the chart had (its left and top), not centred: the chart keeps its place, size and mode.
       const at = frameOriginAt(target, { left: target.left, top: target.top });
-      const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData, at }], await slideSize());
+      const slide = { scene: sized.scene, title: "Chart", configJson: sized.opts.tagData, at };
+      const built = await buildDeckBase64([slide], await slideSize());
       // Stop pressed while the slide was built: nothing is on the deck yet, and nothing goes on it.
       if (isStopRequested()) throw asStopped(stall);
       const swap = await replaceSlideWithDeck(target.slideId, built.base64, target);
@@ -223,12 +240,12 @@ async function updateChartResilient(
   try {
     // Bounded: a canvas that never fires `onload` would hang the update, which is worse than the stall being recovered from.
     const png = await Promise.race([
-      rasterizeScene(scene),
+      rasterizeScene(sized.scene),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rasterizing timed out")), 10_000)),
     ]);
     // Checked here for a Stop pressed while the picture was made; `untouched` is one the update itself found before it began.
     if (isStopRequested()) throw asStopped(stall);
-    const next = await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
+    const next = await updateChartInSlide(sized.scene, target, { ...sized.opts, pictureBase64: png }, answer);
     if (answer.untouched) throw asStopped(stall);
     if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
@@ -314,8 +331,8 @@ export async function updateChartOnSlide(
     return;
   }
   let { png, warn, editNote } = await chartPicture(cfg, scene);
-  // A picture keeps the size it was given by hand: read it, and make the picture again at that size.
-  const resized = png ? await atPictureSize(cfg, began) : null;
+  // A picture keeps the size the chart was given by hand: read it, and make the picture again at that size.
+  const resized = png ? await atSlideSize(cfg, began) : null;
   if (resized) {
     cfg = resized;
     scene = buildPaneScene(cfg);

@@ -458,7 +458,8 @@ describe("r1-23: a refused resolve still deletes the whole of an ungrouped chart
       await updateChartsInSlides(
         found.map((c) => ({
           scene: buildChart(changed),
-          target: c.target,
+          // A target that does not say the anchor is no group, so the group is asked for and refuses the resolve.
+          target: { ...c.target, anchorIsNoGroup: undefined },
           opts: { tagData: JSON.stringify(changed) },
         })),
       );
@@ -471,7 +472,7 @@ describe("r1-23: a refused resolve still deletes the whole of an ungrouped chart
     // The redraw is what is left: the new chart's shapes, and the group the
     // grouping step puts round them — never the old chart's too. By count, not
     // by value: a failing assertion would have vitest print the shapes, and the
-    // fake's `group` getter throws on a shape that is not one.
+    // fake's `group` getter refuses the sync on a shape that is not one.
     expect(live(s2).length, "chart B grew a whole chart").toBe(estimateOfficeShapes(buildChart(changed)) + 1);
     expect(bBefore, "the premise: B was drawn whole before the update").toBe(bParts.length + 1);
   });
