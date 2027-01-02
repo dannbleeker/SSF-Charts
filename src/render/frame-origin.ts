@@ -71,7 +71,7 @@ export function frameOriginAt(target: EditTarget, at: { left: number; top: numbe
 
 /** Where the shape that stands for the chart has its corner in the scene: a group's, or that of node 0, or of its first piece, when `anchor` is its shape. */
 export function cornerInScene(scene: Scene, anchor: PowerPoint.Shape | undefined): { x: number; y: number } | null {
-  if (!anchor) return sceneInkOffset(scene);
+  if (!anchor) return sceneInkOffset(scene, canRotate());
   // By its name, or it is a picture, whose corner is the frame's.
   return scene.nodes.length
     ? pieceCorner(

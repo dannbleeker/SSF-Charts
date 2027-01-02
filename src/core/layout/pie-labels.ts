@@ -1,8 +1,17 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { clipTextToFrame, cutName, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import {
+  clipTextToFrame,
+  cutName,
+  extraLinesHeight,
+  moreInkEm,
+  polar,
+  textWidth,
+  type SceneNode,
+  type TextNode,
+} from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, shareDecimals } from "../format";
-import { MIN_LABEL_FS } from "./frame";
+import { MIN_LABEL_FS, pointLabelLines } from "./frame";
 
 /** A point held inside the chart's own box — for chrome that hangs off the ring. */
 export function clampToFrame(p: { x: number; y: number }, cfg: ChartConfig): { x: number; y: number } {
@@ -72,8 +81,10 @@ export function breakoutLabelSizes(
       const lower = size[j] as number;
       // The upper label's ink hangs INK_DOWN below its centre, the lower one's
       // rises INK_UP above its own: clear when the two fit in the gap.
-      if (upper * INK_DOWN + lower * INK_UP <= gap) break;
-      const fit = (gap / (INK_UP + INK_DOWN)) * SNUG;
+      // Each by all its lines.
+      const [down, up] = [INK_DOWN + moreInkEm(segs[prev.j].text), INK_UP + moreInkEm(segs[j].text)];
+      if (upper * down + lower * up <= gap) break;
+      const fit = (gap / (down + up)) * SNUG;
       if (fit >= MIN_LABEL_FS) {
         size[prev.j] = Math.min(upper, fit);
         size[j] = Math.min(lower, fit);
@@ -122,8 +133,8 @@ function drawnInk(node: TextNode, width: number) {
   if (!t) return null;
   const w = textWidth(t.text, t.fontSize);
   const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
-  const mid = t.y + t.h / 2;
-  return { x0: x, x1: x + w, y0: mid - t.fontSize * INK_UP, y1: mid + t.fontSize * INK_DOWN };
+  const [mid, more] = [t.y + t.h / 2, moreInkEm(t.text)];
+  return { x0: x, x1: x + w, y0: mid - t.fontSize * (INK_UP + more), y1: mid + t.fontSize * (INK_DOWN + more) };
 }
 
 /** Whether two labels' drawn ink meets, in both directions. */
@@ -286,7 +297,8 @@ function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: nu
     labels,
     (a, b) => a.rightHalf === b.rightHalf && inkMeets(a.node, b.node, width),
     (a, b) => {
-      const fit = (Math.abs(a.cy - b.cy) / (INK_UP + INK_DOWN)) * SNUG;
+      const more = moreInkEm(a.node.text) + moreInkEm(b.node.text);
+      const fit = (Math.abs(a.cy - b.cy) / (INK_UP + INK_DOWN + more)) * SNUG;
       if (fit < MIN_LABEL_FS) return false;
       for (const l of [a, b]) {
         if (l.node.fontSize <= fit) continue;
@@ -462,4 +474,15 @@ export function sliceLabeller(
       fmt,
       percentDecimals: shareDecimals(v / denom, authoredDecimals(cfg.numberFormat)),
     });
+}
+
+/**
+ * How much taller than one line a slice's label stands, in its own font sizes: a category or series name with a line
+ * break takes its lines wherever the label writes it. The band beside the ring and the room between two labels pay for it.
+ */
+export function sliceLabelMoreEm(cfg: ChartConfig, decor: Decorations): number {
+  if (!decor.segmentLabels) return 0;
+  const parts = decor.labelContent ?? ["category", "percent"];
+  const names = [cfg.data.series[0]?.name ?? ""];
+  return extraLinesHeight(pointLabelLines({ labelContent: parts }, names, cfg.data.categories), 1);
 }

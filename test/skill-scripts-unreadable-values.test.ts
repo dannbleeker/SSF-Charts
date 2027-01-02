@@ -65,6 +65,21 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
     for (const i of [0, 1, 2]) expect(r.line(i)).toContain('"series" must be a list');
   });
 
+  it("notes the cells of the 100% and X extent rows it could not read, and a row that is no list", () => {
+    const one = col([{ name: "n", values: [200, 300] }], ["a", "b"]);
+    const r = runAll(script, out, [
+      { ...one, kind: "stacked100", data: { ...one.data, hundredPercent: ["1,000", "1,000"] }, title: false },
+      { ...one, kind: "mekko", data: { ...one.data, xExtent: ["1,000", "9,000"] } },
+      { ...one, data: { ...one.data, hundredPercent: 1000 } },
+      { ...one, data: { ...one.data, hundredPercent: [1000, 1000, 1000] } },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.line(0)).toContain('"1,000", "hundredPercent", category 1');
+    expect(r.line(1)).toContain('"1,000", "xExtent", category 1');
+    expect(r.line(2)).toContain('1000, "hundredPercent" (not a list)');
+    expect(r.line(3)).toContain('"hundredPercent" has 3 values for 2 categories');
+  });
+
   it("names categories written as one text", () => {
     const r = runAll(script, out, [col([{ name: "S", values: [1, 2, 3] }], "Q1,Q2,Q3" as any)]);
     expect(r.status).toBe(1);

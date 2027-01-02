@@ -269,7 +269,8 @@ function quadrantNodes(
     // the four zones. The width has no floor, because a floor that raised it would put ink past the zone's edge.
     const room = z.w - 8;
     // And in height: a crossing near an end of an axis leaves a sliver, whose name would stand on the axis' numbers.
-    let qf = Math.min(fs * 0.9, (z.h - 2) / 1.2);
+    const lines = lineCount(label ?? "");
+    let qf = Math.min(fs * 0.9, (z.h - 2) / (1.2 + extraLinesHeight(lines, 1)));
     if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf = Math.max(MIN_LABEL_FS, qf - 0.5);
     if (label && qf >= Math.min(MIN_LABEL_FS, fs * 0.9) && textWidth(label, qf, true) <= room) {
       out.push({
@@ -277,7 +278,7 @@ function quadrantNodes(
         x: z.x + 4,
         y: z.y + 2,
         w: room,
-        h: (fs * 1.3 * qf) / (fs * 0.9),
+        h: lines > 1 ? qf * 1.2 + extraLinesHeight(lines, qf) : (fs * 1.3 * qf) / (fs * 0.9),
         text: label,
         fontSize: qf,
         bold: true,
@@ -948,19 +949,27 @@ function linearTrendNodes(
     });
   }
   const stats = trendStats(pts);
-  if (stats) {
-    // The chart's locale, for both numbers.
-    const loc = cfg.numberFormat?.locale;
-    const label = `R² = ${formatNumber(stats.r2, { decimals: 2, locale: loc })}${stats.p != null ? `, p ${formatP(stats.p, loc)}` : ""}`;
+  // The chart's locale, for both numbers.
+  const loc = cfg.numberFormat?.locale;
+  const note =
+    stats &&
+    trendNote(
+      `R² = ${formatNumber(stats.r2, { decimals: 2, locale: loc })}`,
+      stats.p != null ? `, p ${formatP(stats.p, loc)}` : "",
+      fs,
+      plot.w,
+    );
+  if (note) {
+    const { label, size, w, h } = note;
     const endY = y.to(at(x.hi));
     out.push({
       kind: "text",
-      x: plot.x + plot.w - textWidth(label, fs * 0.9) - 4,
-      y: Math.max(plot.y, Math.min(plot.y + plot.h - fs * 1.3, endY + (slope >= 0 ? fs * 0.4 : -fs * 1.7))),
-      w: textWidth(label, fs * 0.9) + 4,
-      h: fs * 1.3,
+      x: plot.x + plot.w - w,
+      y: Math.max(plot.y, Math.min(plot.y + plot.h - h, endY + (slope >= 0 ? fs * 0.4 : -fs * 1.7))),
+      w,
+      h,
       text: label,
-      fontSize: fs * 0.9,
+      fontSize: size,
       color: style.negative,
       align: "right",
       valign: "middle",
@@ -968,6 +977,23 @@ function linearTrendNodes(
     });
   }
   return out;
+}
+
+/**
+ * The trend's note, fitted to the plot: shrunk to its width; `extra` (the p value, the degree) left off where both do not
+ * fit even then; null where R² alone does not, which leaves the line to say it.
+ */
+function trendNote(r2: string, extra: string, fs: number, room: number) {
+  const full = fs * 0.9;
+  const floor = Math.min(MIN_LABEL_FS, full);
+  for (const label of extra ? [r2 + extra, r2] : [r2]) {
+    let size = full;
+    while (size > floor && textWidth(label, size) + 4 > room) size = Math.max(floor, size - 0.5);
+    const w = textWidth(label, size) + 4;
+    // The box keeps its proportion to the letters, so an unshrunk note stands as it always did.
+    if (w <= room) return { label, size, w, h: (size / full) * fs * 1.3 };
+  }
+  return null;
 }
 
 /** A polynomial fit of the given degree, drawn as a sampled curve with its R² and degree named. */
@@ -1013,9 +1039,14 @@ function polyTrendNodes(
   }
   if (fit.r2 === null) return out;
   const names: Record<number, string> = { 2: "quadratic", 3: "cubic", 4: "quartic" };
-  const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
-  const w = textWidth(label, fs * 0.9) + 4;
-  const h = fs * 1.3;
+  const note = trendNote(
+    `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })}`,
+    ` · ${names[fit.degree] ?? `deg ${fit.degree}`}`,
+    fs,
+    plot.w,
+  );
+  if (!note) return out;
+  const { label, size, w, h } = note;
   // In the first corner of the plot the curve, the points and their names leave free, the upper right one before the others.
   const corners = [plot.y + 2, plot.y + plot.h - h - 2].flatMap((y) =>
     [plot.x + plot.w - w, plot.x + 4].map((x) => ({ x, y, w, h })),
@@ -1029,7 +1060,7 @@ function polyTrendNodes(
     kind: "text",
     ...box,
     text: label,
-    fontSize: fs * 0.9,
+    fontSize: size,
     color: style.negative,
     align: box.x < plot.x + 5 ? "left" : "right",
     valign: "top",

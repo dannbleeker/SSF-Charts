@@ -59,6 +59,24 @@ const IN_PLACE_WRITES_PER_SYNC = 6;
 const KEPT_MIN_WIDTH = 80;
 const KEPT_MIN_HEIGHT = 60;
 
+/** A hand-given size in tenths of a point (what the host reads back), or null where it is too small to lay a chart out in. */
+export function keptSize(width: number, height: number): { width: number; height: number } | null {
+  if (width < KEPT_MIN_WIDTH || height < KEPT_MIN_HEIGHT) return null;
+  return { width: Math.round(width * 10) / 10, height: Math.round(height * 10) / 10 };
+}
+
+/**
+ * The size the person's stretch makes of the scene that was drawn, or null where it is too small to lay a chart out in. One
+ * answer for the redraw that keeps it and for the paths that only read it (`atSlideSize`).
+ */
+export function resizedSize(prev: Scene, scale: { x: number; y: number }): { width: number; height: number } | null {
+  // Tenths of a point: the host reads sizes back to about that.
+  const fit = (side: number, factor: number) =>
+    factor === 1 ? side : clampDim(Math.round(side * factor * 10) / 10, side);
+  const size = { width: fit(prev.width, scale.x), height: fit(prev.height, scale.y) };
+  return keptSize(size.width, size.height) && size;
+}
+
 /**
  * The redraw that keeps the person's size. `tryInPlaceUpdate` declines to write geometry onto a chart the person has resized, and a
  * redraw at the config's size would snap it back to the size it was DRAWN at; an edit after a resize keeps the resize, so the redraw
@@ -86,14 +104,11 @@ export function keepResizedSize(
   const tagData = it.opts?.tagData;
   if (!prev || !scale || !tagData || it.opts?.pictureBase64) return null;
   if (it.scene.width !== prev.width || it.scene.height !== prev.height) return null;
-  // Tenths of a point: the host reads sizes back to about that.
-  const fit = (side: number, factor: number) =>
-    factor === 1 ? side : clampDim(Math.round(side * factor * 10) / 10, side);
   try {
     const asked = JSON.parse(tagData) as ChartConfig;
     if (sceneFingerprint(buildStoredScene(asked)) !== sceneFingerprint(it.scene)) return null;
-    const size = { width: fit(prev.width, scale.x), height: fit(prev.height, scale.y) };
-    if (size.width < KEPT_MIN_WIDTH || size.height < KEPT_MIN_HEIGHT) return null;
+    const size = resizedSize(prev, scale);
+    if (!size) return null;
     const kept = { ...asked, ...size };
     trace("draw", "redrawing at the size the user gave the chart", {
       drawn: [prev.width, prev.height],
@@ -365,7 +380,7 @@ function measureUnvouched(
   const scale = begun ? undefined : (liveScaleOfScene(prev, live, true) ?? titleScaleOfScene(prev, live) ?? undefined);
   // The corner of what is still in the group: a title deleted by hand no longer holds it open.
   const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || drawnFor.has(n.name)) };
-  const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];
+  const [was, is] = [sceneInkOffset(prev, canRotate()), sceneInkOffset(there, canRotate())];
   // Only where the group began as this scene does: a part an earlier build never drew is not one that was deleted.
   const began = (at: number, corner: number) => Math.abs(at - corner) < 0.5;
   if (
@@ -420,6 +435,32 @@ interface InPlacePlan {
 }
 
 /**
+ * How far the person has stretched a chart whose scene is vouched for, noted on `seen`: off the shapes' own sizes, or off the
+ * group's box for a host whose members said nothing about size (`groupScaleIfMembersSilent`). A chart a write left part-way has
+ * sizes of two scenes, which say nothing of the person.
+ */
+function measureShapes(
+  prev: Scene,
+  begun: boolean,
+  group: PowerPoint.Shape | undefined,
+  shapes: PowerPoint.Shape[],
+  seen: SeenOnTheSlide,
+) {
+  const liveShapes = shapes.map((s) => ({
+    name: loadedValue(() => s.name),
+    width: loadedValue(() => s.width),
+    height: loadedValue(() => s.height),
+  }));
+  seen.prev = prev;
+  seen.host = hostEvidence(prev, group, shapes);
+  // The group's own box, only for a host whose members said nothing about size. The tagged shape is the group exactly when
+  // `anchor` came out of it.
+  const byGroup = begun ? null : groupScaleIfMembersSilent(prev, group, liveShapes);
+  seen.scale = begun ? undefined : (liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined);
+  return { liveShapes, byGroup };
+}
+
+/**
  * PLANNING: which shapes the edit has to write and whether the shapes on the slide are in a state to be written at all (the
  * share, heal and resize decisions). Sets `seen.prev`, `seen.host` and `seen.scale` as it reads the shapes; false once `no` has said
  * why the chart is redrawn instead.
@@ -437,23 +478,7 @@ function planInPlaceWrite(
   // onto the wrong object without refusing, so it is chosen once, here.
   const anchorShape = anchor ?? old;
   const shapes = [anchorShape, ...parts];
-  const liveShapes = shapes.map((s) => ({
-    name: loadedValue(() => s.name),
-    width: loadedValue(() => s.width),
-    height: loadedValue(() => s.height),
-  }));
-  // How far the person has stretched the chart, measured HERE and not at the size check below: that check is reached by only one of
-  // the ways this function says no. A new category, a second series or a switched kind is declined before any size is looked at, and
-  // those are the most common edits, so the resize would be kept for a value change and lost for an added row. Nothing has been
-  // written yet, so the shapes are as the person left them. Handed back to the caller, which owns the redraw (`keepResizedSize`).
-  seen.prev = prev;
-  seen.host = hostEvidence(prev, anchor ? old : undefined, shapes);
-  // The group's own box, only for a host whose members said nothing about size (`groupScaleIfMembersSilent`). The tagged shape is
-  // the group exactly when `anchor` came out of it.
-  // Begun and never finished: the sizes are partly those of another scene and say nothing of the person, and which shapes the edit
-  // changes is not known from the scenes, so all of them are written.
-  const byGroup = begun ? null : groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
-  seen.scale = begun ? undefined : (liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined);
+  const { liveShapes, byGroup } = measureShapes(prev, begun, anchor ? old : undefined, shapes, seen);
   const planned = (begun ? fullWritePlan : planSceneUpdate)(prev, it.scene, canRotate());
   if (!planned) return no("the two scenes are not node-compatible");
   let plan: SceneUpdatePlan = planned;
@@ -540,7 +565,7 @@ async function writeInPlaceAndReport(
       ? plan.parts.some((p) => p.includes("box"))
       : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
   // The corner of the tagged shape in each scene: of all of them for a group, of node 0 otherwise.
-  const corner = (s: Scene) => sceneInkOffset(anchor ? s : { ...s, nodes: s.nodes.slice(0, 1) });
+  const corner = (s: Scene) => sceneInkOffset(anchor ? s : { ...s, nodes: s.nodes.slice(0, 1) }, canRotate());
   const [from, to] = [corner(prev), corner(it.scene)];
   // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
   // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
@@ -688,7 +713,12 @@ export async function tryInPlaceUpdate(
   // compares identical nodes, writes nothing and reports success while the slide keeps its native shapes. The auto-picture fallback is
   // what the add-in reaches for when the host has already failed to draw shapes, so that path must not be skipped. Refused rather
   // than taught: the fast path writes a closed set of properties per node kind, and a picture fill is none of them.
-  if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
+  if (it.opts.pictureBase64) {
+    const declined = no("this update draws a picture, which is not in the scene the differ compares");
+    // What was done to the chart by hand is read all the same, for the redraw to keep.
+    measureResize(entry, seen);
+    return declined;
+  }
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
   // No size is read as the person's off a chart that a write left part-way: its shapes have two scenes' sizes.
@@ -712,4 +742,27 @@ export async function tryInPlaceUpdate(
     stored,
     tags.config,
   );
+}
+
+/**
+ * WHAT A CHART'S SHAPES SAY OF A HAND RESIZE, with nothing written: the measurements `tryInPlaceUpdate` takes on its way to a
+ * redraw, for a path that draws the chart by other means (a picture, a rebuilt slide). One reader, so a dragged label, a
+ * deleted title or an ungrouped chart is read the same way whichever path draws it.
+ */
+export function measureResize(entry: Parameters<typeof tryInPlaceUpdate>[1], seen: SeenOnTheSlide): void {
+  const { it, old } = entry;
+  const config = entry.wasConfig && configTagValue(entry.wasConfig);
+  if (!config) return;
+  const scene = entry.wasScene && tagValue(entry.wasScene);
+  const quiet: Decline = () => false;
+  const begun = isBegun(scene ?? "");
+  const found = findShapesForNodes(entry, quiet);
+  if (!found) {
+    if (!begun) measureWhole({ config, scene }, old, seen);
+    return;
+  }
+  const { anchor, parts } = found;
+  const stored = checkStoredScene(config, scene, parts, quiet);
+  if (stored) measureShapes(stored.prev, stored.begun, anchor ? old : undefined, [anchor ?? old, ...parts], seen);
+  else if (anchor) measureUnvouched(config, it.target.origin, [anchor, ...parts], seen, begun);
 }

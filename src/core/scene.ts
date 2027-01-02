@@ -581,6 +581,9 @@ export function extraLinesHeight(lines: number, fontSize: number): number {
   return lines > 1 ? (lines - 1) * fontSize * LINE_PITCH : 0;
 }
 
+/** What the further lines of `text` add above and below its middle, each, in its font sizes. */
+export const moreInkEm = (text: string): number => extraLinesHeight(lineCount(text), 1) / 2;
+
 /**
  * `text` cut to fit `maxW`, with an ellipsis: the ONE implementation. LINEAR:
  * it keeps a running width and subtracts each dropped code point's own contribution instead of re-measuring the cut

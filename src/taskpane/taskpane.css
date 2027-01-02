@@ -1277,6 +1277,7 @@ textarea {
 #chart-h {
   box-sizing: border-box;
   height: 24px;
+  font-size: 13px;
 }
 #chart-w,
 #chart-h,

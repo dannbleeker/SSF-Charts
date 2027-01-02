@@ -1,6 +1,14 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { maxOf, minOf, pushAll, settle } from "../agg";
-import { textWidth, type SceneNode, type TextNode, extraLinesHeight, lineCount } from "../scene";
+import {
+  textWidth,
+  type SceneNode,
+  type TextNode,
+  extraLinesHeight,
+  inkLines,
+  lineCount,
+  maxLineCount,
+} from "../scene";
 import { overlaps, standingTexts, tightBox, type Box } from "../collide";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
@@ -25,6 +33,7 @@ import {
   titleFontSize,
   titleInkBottom,
   widestLine,
+  pointLabelLines,
   pointLabelText,
   logFloor,
   titleHeight,
@@ -138,7 +147,7 @@ function uprightPointLabel(
   return (s, si, c, v, pt, cellColor) => {
     const text = pointLabelText(decor, v, printedSeriesName(s), p.categories[c], p.fmt);
     const underTitle = !!cfg.title && pt.x - textWidth(text, style.fontSize, !!cellColor) / 2 < titleW;
-    const fs = underTitle ? aboveMarkFontSize(style.fontSize, pt.y, titleInk, 1.5) : style.fontSize;
+    const fs = underTitle ? aboveMarkFontSize(style.fontSize, pt.y, titleInk, 0.5 + inkLines(text)) : style.fontSize;
     if (!fs) return null;
     marks?.set(`label-${si}-${c}`, pt.y);
     // Centred on its point, and as far inward as the canvas asks: cut at the edge it would lose its end, which is the number.
@@ -178,7 +187,9 @@ function lineFrame(
   const names = decor.seriesLabels ? shape.data.series.map(printedSeriesName) : [];
   const { frame } = computeFrame(cfg, style, decor, names, scaleOf);
   if (shape.area || !decor.segmentLabels) return frame;
-  const short = style.fontSize * 1.65 - scaleOf(frame).toY(shape.dataMax);
+  const lines = pointLabelLines(decor, shape.data.series.map(printedSeriesName), cfg.data.categories);
+  const over = style.fontSize * 1.65 + extraLinesHeight(lines, style.fontSize);
+  const short = over - scaleOf(frame).toY(shape.dataMax);
   return short > 0 ? computeFrame(cfg, style, decor, names, scaleOf, short).frame : frame;
 }
 
@@ -620,17 +631,19 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   const fs = style.fontSize;
   const n = data.categories.length;
   const titleH = titleHeight(cfg, style);
-  const headerH = fs * 2.2;
+  const { nameW, nameRoom, nameFs, lead } = bumpNames(cfg, style, decor);
+  // A name of several lines stands half its height above the top row and under the last.
+  const nameMore = extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), nameFs);
+  const headerH = fs * 2.2 + extraLinesHeight(maxLineCount(data.categories), fs) + nameMore / 2;
   const arrowH = arrowBandH(cfg, style, decor);
   const ranks = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const maxRank = maxOf(ranks, 1);
   // The last row's names reach a little under it, and a footnote stands under them.
-  const footH = Math.max(fs * 1.6, footnoteH(cfg, style, decor) + fs * 0.7);
+  const footH = Math.max(fs * 1.6, footnoteH(cfg, style, decor) + fs * 0.7) + nameMore / 2;
   // The top row is rank 1 unless the data holds something lower (a 0-based ranking, a negative). The range starts at
   // the lowest value there is, so every rank stays on the chart in its own row; clamping to 1 would put two ranks on
   // one row. Seeded with 1, so the documented ranking is unchanged.
   const minRank = minOf(ranks, 1);
-  const { nameW, nameRoom, nameFs, lead } = bumpNames(cfg, style, decor);
   const plot = fitPlot(cfg, {
     x: nameW,
     y: titleH + headerH + arrowH,
@@ -650,7 +663,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   if (headerFits)
     pushAll(
       nodes,
-      periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
+      periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH - nameMore / 2, {
         bold: true,
         color: style.text,
         name: (c) => `period-${c}`,
@@ -658,7 +671,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     );
 
   // Two lines that end on one rank have their names under each other, not on each other. Ranks a row apart stay where they are.
-  const nameGap = Math.min(nameFs * 1.25, maxRank === minRank ? Infinity : plot.h / (maxRank - minRank));
+  const nameGap = Math.min(nameFs * 1.25 + nameMore, maxRank === minRank ? Infinity : plot.h / (maxRank - minRank));
   const nameYs = (rankOf: (values: (number | null)[]) => number | null | undefined) =>
     placeEndLabels(
       data.series.map((s) => {
@@ -669,6 +682,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
       fs,
       cfg.height,
       nameGap,
+      nameMore,
     );
   // A name stands at an edge its line reaches: beside the last column, the name of a line that stopped earlier read as its rank
   // there. A line that reaches neither edge is named on the right, or it would have no name at all.
@@ -844,7 +858,8 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     const divider = forecastDivider({ sideways: true, frame, centers }, decor.forecastFrom, style, n);
     if (divider) nodes.push(divider);
     const pointMarks = new Map<string, number>();
-    const pointFs = bandFontSize(fs, slotH, 1.4);
+    const pointLines = pointLabelLines(decor, data.series.map(printedSeriesName), data.categories);
+    const pointFs = bandFontSize(fs, slotH, 1.4 + extraLinesHeight(pointLines, 1));
     const lines: LineSeriesDraw = {
       cfg,
       style,
@@ -859,11 +874,13 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         const text = pointLabelText(decor, v, printedSeriesName(s), data.categories[c], fmt);
         const name = `label-${si}-${c}`;
         pointMarks.set(name, pt.x);
+        const more = extraLinesHeight(lineCount(text), pointFs);
         return {
           kind: "text",
           ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
-          y: Math.max(0, Math.min(pt.y - pointFs * 0.75, cfg.height - pointFs * 1.5)),
-          h: pointFs * 1.5,
+          // With all its lines, so the spreading and the canvas clamp see what is drawn.
+          y: Math.max(0, Math.min(pt.y - pointFs * 0.75 - more / 2, cfg.height - pointFs * 1.5 - more)),
+          h: pointFs * 1.5 + more,
           text,
           number: pointLabelNumber(decor, v, fmt),
           fontSize: pointFs,

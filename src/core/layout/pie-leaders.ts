@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle } from "../types";
-import { textWidth, type LineNode, type SceneNode, type TextNode, type WedgeNode } from "../scene";
+import { moreInkEm, textWidth, type LineNode, type SceneNode, type TextNode, type WedgeNode } from "../scene";
 import { clampToFrame } from "./pie-labels";
 
 /** A point on the page. */
@@ -16,12 +16,13 @@ export interface InkBox {
   y1: number;
 }
 
-/** A text node's ink, as the sweeps measure it. */
+/** A text node's ink, all its lines, as the sweeps measure it. */
 export function inkBoxOf(t: TextNode): InkBox {
   const w = textWidth(t.text, t.fontSize, t.bold);
   const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
   const mid = t.y + t.h / 2;
-  return { x0: x, y0: mid - t.fontSize * 0.44, x1: x + w, y1: mid + t.fontSize * 0.57 };
+  const more = moreInkEm(t.text);
+  return { x0: x, y0: mid - t.fontSize * (0.44 + more), x1: x + w, y1: mid + t.fontSize * (0.57 + more) };
 }
 
 /** A leader still to be drawn: the arc point it starts at and the label it runs to. */

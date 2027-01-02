@@ -37,9 +37,16 @@ export function isUpdatableKind(kind: SceneNode["kind"]): boolean {
  *
  * FNV-1a over the same JSON the diff compares, so the hash cannot disagree with the comparison it guards. Not a
  * security boundary: a forged fingerprint only buys the redraw path.
+ *
+ * A scene with a solid sloped line is marked apart (a line chart, a combo, a stack's connectors, a radar, a pie's
+ * leaders): a chart a generated file drew before such a line became a turned rectangle holds a line shape there, which a
+ * write of the fill does not recolour, so it is redrawn once.
  */
 export function sceneFingerprint(scene: Scene): string {
-  const text = JSON.stringify([scene.width, scene.height, scene.nodes]);
+  const sloped = scene.nodes.some(
+    (n) => n.kind === "line" && segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, true).kind === "bar",
+  );
+  const text = JSON.stringify([scene.width, scene.height, scene.nodes, ...(sloped ? ["slopedAsRect"] : [])]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -571,7 +578,7 @@ function drawnFrame(n: SceneNode): [number, number, number, number] | null {
  * the host TURNS has a corner here although it has no frame in `drawnFrame`, because the deck builder frames it
  * unturned and `boundsOf` in `ooxml.ts` reads only that frame.
  */
-export function nodeCorner(n: SceneNode): [number, number] | null {
+export function nodeCorner(n: SceneNode, rotatable = true): [number, number] | null {
   switch (n.kind) {
     case "rect":
     case "chevron":
@@ -581,8 +588,11 @@ export function nodeCorner(n: SceneNode): [number, number] | null {
       return [n.cx - n.rx, n.cy - n.ry];
     case "symbol":
       return [n.cx - n.size, n.cy - n.size];
-    case "line":
-      return [Math.min(n.x1, n.x2), Math.min(n.y1, n.y2)];
+    case "line": {
+      // A sloped solid line is a turned bar, and the file frames it unturned.
+      const seg = segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, rotatable);
+      return seg.kind === "bar" ? [seg.left, seg.top] : [Math.min(n.x1, n.x2), Math.min(n.y1, n.y2)];
+    }
     case "polygon":
       // Fewer than two points is a polygon the deck builder does not write.
       if (!Array.isArray(n.points) || n.points.length < 2) return null;
@@ -606,15 +616,16 @@ export function nodeCorner(n: SceneNode): [number, number] | null {
  * drew the group (see `withTrueAnchor`).
  *
  * Unlike `sceneDrawnExtent` this answers for every kind, because a FILE's group is the deck builder's and it frames
- * every node unturned (`nodeCorner`). Only a node's own corner reaches it, never a floor on its far side.
+ * every node unturned (`nodeCorner`; `rotatable` false only for a host that cannot turn a shape, which draws a sloped
+ * line as a connector). Only a node's own corner reaches it, never a floor on its far side.
  * `test/fix-v4-legacy-origin-anchor.test.ts` requires it to agree with the corner of the group `buildDeckBase64`
  * really made.
  */
-export function sceneInkOffset(scene: Scene): { x: number; y: number } | null {
+export function sceneInkOffset(scene: Scene, rotatable = true): { x: number; y: number } | null {
   let x = Infinity;
   let y = Infinity;
   for (const node of scene.nodes) {
-    const at = nodeCorner(node);
+    const at = nodeCorner(node, rotatable);
     if (!at) continue;
     x = Math.min(x, at[0]);
     y = Math.min(y, at[1]);

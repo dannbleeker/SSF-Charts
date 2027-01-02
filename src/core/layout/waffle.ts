@@ -1,11 +1,11 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { ellipsizeName, nameBeside, textWidth, type SceneNode } from "../scene";
+import { ellipsizeName, extraLinesHeight, lineCount, nameBeside, textWidth, type SceneNode } from "../scene";
 import { formatPercent, shareDecimals } from "../format";
 import { inkOnCanvas, noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
-import { maxOf } from "../agg";
+import { maxOf, settledSum } from "../agg";
 
 /** The most of the frame the legend may take beside the grid: the grid gets the rest. */
 const LEGEND_SHARE = 0.4;
@@ -127,7 +127,9 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
    * Shrunk to the room, then dropped past the floor; where the block already fits this is `fs` exactly.
    */
   const legendRoom = Math.max(0, cfg.height - footH - titleH);
-  const legendBlockEm = single ? 4.8 : legendEntries.length * 1.7;
+  // A name with line breaks takes its lines: under the big number, or in a row that much taller.
+  const moreEm = legendEntries.map((e) => extraLinesHeight(lineCount(e.name), 1));
+  const legendBlockEm = single ? 4.8 + moreEm[0] : legendEntries.length * 1.7 + settledSum(moreEm);
   // Chips also need their width beside the grid, which a narrow frame's floored grid can leave none of.
   const chipRoom = single ? fs : (cfg.width - 4 - gridSize) / 2.3;
   const legendFs = Math.min(fs, chipRoom, legendRoom / (legendBlockEm || 1));
@@ -138,7 +140,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     if (single) {
       // The big-number block spans fs*2.4 either side of the grid's middle: the percentage's box starts there and the
       // name's box ends fs*2.4 past it.
-      const bigY = legendBandY(fs * 4.8);
+      const bigY = legendBandY(fs * (4.8 + moreEm[0]));
       const room = cfg.width - lx - 2;
       const { pct } = legendEntries[0];
       // Set smaller on a narrow chart, whose legend is cut to its share of the frame: the number is what the chart says.
@@ -162,7 +164,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
         x: lx,
         y: bigY + fs * 3.3,
         w: cfg.width - lx - 2,
-        h: fs * 1.5,
+        h: fs * (1.5 + moreEm[0]),
         text: legendEntries[0].name,
         fontSize: fs,
         color: style.mutedText,
@@ -171,10 +173,10 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
         name: "legend-label-0",
       });
     } else {
-      const rowH = fs * 1.7;
-      const ly = legendBandY(legendEntries.length * rowH);
+      const ly = legendBandY(fs * legendBlockEm);
+      let y = ly;
       legendEntries.forEach((e, c) => {
-        const y = ly + c * rowH;
+        const rowH = fs * (1.7 + moreEm[c]);
         nodes.push({
           kind: "rect",
           x: lx,
@@ -200,6 +202,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           valign: "middle",
           name: `legend-label-${c}`,
         });
+        y += rowH;
       });
     }
   }

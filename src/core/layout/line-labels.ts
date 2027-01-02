@@ -3,7 +3,7 @@ import { cutOf } from "./frame";
 type Cut = NonNullable<ReturnType<typeof cutOf>>;
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { minOf } from "../agg";
-import { textWidth } from "../scene";
+import { lineCount, textWidth } from "../scene";
 import { movedPointLabels, SPACE, tightBox } from "../collide";
 import { BoxHash, gridCellRobust, gridCellsRobust } from "../grid";
 
@@ -340,7 +340,9 @@ export function separateNeighbourLabels(
         // Right under its point, or under the neighbours' points where those stand lower (the foot of a dip).
         let foot = under;
         points.some({ ...home, y: under, h: 2 * home.h }, (d) => {
-          if (d.x < home.x + home.w && d.x + d.w > home.x && d.y > markY - 2 * MARK_R && d.y < under + home.h)
+          // A label of several lines keeps to its own point: pushed past another line's at this category, it reads as that one's.
+          const own = lineCount(label.text) > 1 && Math.abs(d.x + MARK_R - centre(label)) < 0.5;
+          if (!own && d.x < home.x + home.w && d.x + d.w > home.x && d.y > markY - 2 * MARK_R && d.y < under + home.h)
             foot = Math.max(foot, d.y + d.h + AIR);
           return false;
         });

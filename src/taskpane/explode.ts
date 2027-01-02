@@ -100,7 +100,9 @@ export const doExplode = (pressed: PaneAtPress) => {
  * beside the new one; nothing is changed and the note says to try again.
  */
 async function refusedAsNative(target: EditTarget): Promise<boolean> {
-  let native = !!target.partIds?.length || (await readChartShapes(target.slideId, target.shapeId))?.isGroup === true;
+  // A shape known to be no group is not asked for one: PowerPoint refuses the whole read (`EditTarget.anchorIsNoGroup`).
+  const grouped = !target.anchorIsNoGroup && (await readChartShapes(target.slideId, target.shapeId))?.isGroup === true;
+  let native = !!target.partIds?.length || grouped;
   let unknown = false;
   if (!native) {
     const picture = await anchorIsPicture(target.slideId, target.shapeId);

@@ -48,7 +48,8 @@
           ><span class="hint" id="host-note" role="status" aria-live="polite"></span
           ><span class="status-elapsed" id="status-elapsed" aria-hidden="true"></span></span
         ><!-- Shown only while an action is in flight. PowerPoint cannot abort a
-             sync already handed to it, so this stops at the next batch boundary
+             sync already handed to it, so this stops at the next batch boundary,
+             or soon after if the host says nothing about the batch
              — see requestStop(). -->
         <button type="button" class="status-stop" id="status-stop" hidden>Stop</button>
       </p>

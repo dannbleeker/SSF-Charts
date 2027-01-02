@@ -4,6 +4,7 @@
  */
 export { buildChart, valueExtent, DEFAULT_SIZE, carriedRowRoles } from "./core/chart";
 export { finiteNumber } from "./core/authored-number";
+export { isNoText } from "./core/authored-text";
 export { tooDeep, tooLong, tooManyParts } from "./core/config-parts";
 export { estimateNodeCount } from "./core/node-estimate";
 // What the headless renderer stops one chart by: a build that passes a bound stops there, and the estimate refuses a chart before it is built.
@@ -24,6 +25,7 @@ export {
   SYMBOL_PRESET,
   symbolPreset,
   dashKind,
+  segmentShape,
 } from "./core/geometry";
 // The OOXML post-processor. pptxgenjs can write neither a real shape group nor
 // a tag part, so the headless renderer (skill/scripts/render-pptx.mjs) runs its
@@ -41,7 +43,7 @@ export { sceneFingerprint } from "./core/scene-diff";
 export type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "./core/types";
 export { drawsNoMarks, estimateOfficeShapes } from "./core/scene";
 export { drawsNothing, noMarksReason, rowsMissing } from "./core/named-rows";
-export { dataFault, partsCut, plainParts, valuesPastCategories } from "./core/config-parts";
+export { dataFault, partsCut, plainParts, valuesPastCategories, VALUE_ROWS } from "./core/config-parts";
 export { scaleUnused } from "./core/chart";
 export { tilemapGrid, tilemapUnmatched } from "./core/layout/tilemap-layouts";
 export type { Scene, SceneNode } from "./core/scene";

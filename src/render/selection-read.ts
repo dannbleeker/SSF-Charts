@@ -20,6 +20,7 @@ import {
   DECK_SCAN_CONFIG_BUDGET,
   drawNonceOf,
   isGroupShape,
+  noGroupField,
   isPlaceholderShape,
   nonceField,
   originOf,
@@ -196,6 +197,7 @@ function chartFromTags(
       partIds: partIdsOf(parts, at.id),
       origin: originOf(origin),
       ...nonceField(draw),
+      ...noGroupField(shape),
     },
   };
 }

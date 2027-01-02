@@ -16,7 +16,7 @@ import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { boundedRun, boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
-import { CHART_TAG, DEMO_SLOT_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
+import { CHART_TAG, DEMO_SLOT_TAG, GROUP_NAME, isPlaceholderShape, isGroupShape } from "./chart-tags";
 import { COUNT_SETTLE_MS, READBACK_PAGE, READBACK_TIMEOUT_MS } from "./host-timing";
 import { isStopRequested } from "./run-stop";
 import { slotTagsLookUnpublished, supports } from "./host-support";
@@ -434,12 +434,13 @@ async function countGroupChildrenPage(page: SlideSnapshot[]): Promise<void> {
   const to = page[page.length - 1]?.index ?? from;
   const counts = await boundedRun(`counting chart groups on slides ${from + 1}-${to + 1}`, async (context) => {
     const shapes = page.map((s) => context.presentation.slides.getItemAt(s.index).shapes);
-    for (const c of shapes) c.load("items/name");
+    for (const c of shapes) c.load("items/name,items/type");
     await context.sync();
     const queued = shapes.map((c) => {
       const items = loadedItems(c);
       const group = items?.find((sh) => loadedValue(() => (sh as unknown as { name: string }).name) === GROUP_NAME);
-      if (!group) return undefined;
+      // Only a group: asked of any other shape, `.group` refuses the sync and the whole page goes uncounted.
+      if (!group || !isGroupShape(group as unknown as PowerPoint.Shape)) return undefined;
       try {
         return (group as unknown as { group: { shapes: { getCount(): { value: number } } } }).group.shapes.getCount();
       } catch {
@@ -462,7 +463,7 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
   try {
     return await boundedRun(`removing the banner from slide ${slideIndex + 1}`, async (context) => {
       type Named = { name: string; delete(): void };
-      const proven = await proveSlide(context, slideIndex, proof, "items/name");
+      const proven = await proveSlide(context, slideIndex, proof, "items/name,items/type");
       if (!proven) return false;
       const shapes = proven as unknown as {
         items: (Named & { group?: { shapes: { items: Named[]; load(p: string): void } } })[];
@@ -476,7 +477,8 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
       }
       // Not on the slide: look inside the chart's group, where an older rescue may have swept it. Deleting one member leaves the
       // group itself intact.
-      const group = shapes.items.find((s) => s.name === GROUP_NAME);
+      // Only a group is asked for its shapes: a picture or a loose chart's anchor of the same name refuses the whole sync.
+      const group = shapes.items.find((s) => s.name === GROUP_NAME && isGroupShape(s as unknown as PowerPoint.Shape));
       const inner = group?.group?.shapes;
       if (!inner) return false;
       inner.load("items/name");

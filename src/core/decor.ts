@@ -580,12 +580,14 @@ export function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // A callout is a comment, not a claim: a series with no mark here (NaN, a line on its own axis) keeps its text and points
     // at the column, where a level ARROW is withheld.
     const ay = mark?.y ?? (lv !== undefined && Number.isFinite(lv) ? a.valueToY!(lv) : a.columnTop[c]);
-    // FITTED TO THE CHART, then dropped: a callout is a sentence somebody typed and nothing else bounds it. The clamp below
+    // FITTED TO THE CHART in width and in the height under the title, then dropped: a callout is a sentence somebody typed and nothing else bounds it. The clamp below
     // centres a box that cannot fit between its bounds, so an oversized bubble would hang off both edges, and a box is not
     // clipped. Shrink-then-drop as every label; below `MIN_LABEL_FS` it is not drawn at all.
     let cf = fs;
-    while (cf > MIN_LABEL_FS && textWidth(co.text, cf) + cf * 1.2 > cfg.width) cf -= 0.5;
-    if (textWidth(co.text, cf) + cf * 1.2 > cfg.width) return;
+    const over = () =>
+      textWidth(co.text, cf) + cf * 1.2 > cfg.width || titleInkBottom(cfg, style) + cf * 1.9 > cfg.height;
+    while (cf > MIN_LABEL_FS && over()) cf -= 0.5;
+    if (over()) return;
     const w = textWidth(co.text, cf) + cf * 1.2;
     const h = cf * 1.9;
     // The bubble hovers above the anchor, but a 100% or mekko chart has no `valueToY`, so every callout anchors on
