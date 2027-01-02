@@ -55,7 +55,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    them: `3,5 kg`, `4,5 m²`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A first line is read as one heading over such a column when its commas stand inside brackets
    (`Cost (DKK, excl. VAT)`) or it ends on a unit or currency after the last comma and a space (`Sales, USD`, `Omsætning, mio. kr.`, `Andel, pct.`,
-   `Sales, DKKm`, `Stock, units`);
+   `Sales, DKKm`, `Sales, tDKK`, `Stock, Units`, `Time, Hours`, `Emissions, t CO2e`);
    `Month, Sales` over the same lines is two columns. A tab-separated paste is never reinterpreted.
    A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
    no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).

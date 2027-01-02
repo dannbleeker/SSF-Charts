@@ -110,11 +110,18 @@ const CURRENCY_PREFIX = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has
 const UNIT = String.raw`(?:%|'000|000s|kg|g|t|km|m2|m²|m|mio|mia|mill|mn|bn|k|thousands?|millions?|billions?|hrs?|pcs|stk|FTE|${CURRENCY_PREFIX}|${CURRENCY_ABBREVIATION_PATTERN}|[$€£¥])\.?`;
 /** An ISO code or a currency's own abbreviation or sign, as a unit in a heading carries it. */
 const MONEY = `(?:${CURRENCY_PREFIX}|${CURRENCY_ABBREVIATION_PATTERN}|[$€£¥])`;
+/** A heading's words, in any case ("Units", "Pct.", "FTEs"): counted things, shares, times, sizes and what a CO2 figure is in. */
+const HEADING_WORDS =
+  "pct percent procent units? hours? timer days? dage weeks? uger months? måneder years? år tonnes? litres? liters? thousands? millions? billions? pcs stk hrs? ftes? co2e? m3 m³ mio mia mill"
+    .split(" ")
+    .map((word) => word.replace(/\p{Ll}/gu, (c) => `[${c}${c.toUpperCase()}]`))
+    .join("|");
 /**
- * The units a heading ends on beside those of a number: a thousand of money ("t.kr.", "1.000 kr.", "DKKm", "MDKK", "$m"), shares
- * spelled out, and counted things. Only a heading reads these: in a cell they are no part of a number.
+ * The units a heading ends on beside those of a number: a thousand of money ("t.kr.", "tDKK", "1.000 kr.", "DKKm", "MDKK", "$m"),
+ * a million of one ("mio.kr.", "mia. kr."), "thousands of DKK", and the words above. Only a heading reads these: in a cell they
+ * are no part of a number.
  */
-const HEADING_ONLY = String.raw`t\.? ?kr\.?|1[.,]000|${MONEY}(?:m|mn|bn|k|mio)\.?|(?:[mMk]|bn|mio)${MONEY}|pct\.?|percent|procent|pp|tonnes?|days?|dage|hours?|timer|units?|[kMGT]?Wh|[kMG]W|cm|mm|ha|litres?|liters?`;
+const HEADING_ONLY = String.raw`(?:[mM](?:io|ia)|bn)\.? ?[kK]r\.?|[tT]\.? ?(?:[kK]r\.?|${MONEY})|(?:thousands?|millions?|billions?) of ${MONEY}|1[.,]000|${MONEY}(?:m|mn|bn|k|mio|t)\.?|(?:[mMk]|bn|mio)${MONEY}|${HEADING_WORDS}|pp|[kMGT]?Wh|[kMG]W|cm|mm|ha`;
 const HEADING_TOKEN = `(?:${HEADING_ONLY}|${UNIT})`;
 /** What a heading ends on after its last comma and a space: a unit or a currency ("USD", "mio. kr.", "in %"). */
 const HEADING_UNIT = new RegExp(String.raw`^ (?:in )?${HEADING_TOKEN}\.?(?: +${HEADING_TOKEN}\.?)*$`, "u");
