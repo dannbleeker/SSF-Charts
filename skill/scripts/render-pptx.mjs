@@ -106,6 +106,8 @@ const {
   tooManyParts,
   cellReader,
   finiteNumber,
+  isNoText,
+  VALUE_ROWS,
   plainParts,
   // NOT checked for below, on purpose: it is a hint for the add-in and no drawing depends on it.
   sceneFingerprint,
@@ -141,6 +143,7 @@ for (const [name, fn] of Object.entries({
   tooManyParts,
   cellReader,
   finiteNumber,
+  isNoText,
   plainParts,
 })) {
   if (typeof fn !== "function") {
@@ -466,6 +469,7 @@ function valueCells(cfg) {
     series: series.length,
     names: [],
     need: { read: 0, blank: 0, first: null },
+    rows: { blank: 0, first: null },
   };
   const quote = (v) => quoted(v, 40);
   // `say` is asked only for the first blank: written for every cell it repeated a long label a million times over.
@@ -495,7 +499,25 @@ function valueCells(cfg) {
       if (needed) add(seen.need, ok, say);
     }
   });
+  countValueRows(data, categories.length, seen.rows);
   return seen;
+}
+
+/** The cells of `hundredPercent` and `xExtent` the engine reads as blank, which takes numbers alone; a row that is no list is one. */
+function countValueRows(data, n, rows) {
+  for (const key of VALUE_ROWS) {
+    const row = data[key];
+    if (row === undefined || row === null) continue;
+    const blank = (v, at) => {
+      rows.blank++;
+      rows.first ??= `${quoted(v, 40)}, "${key}"${at}`;
+    };
+    if (!Array.isArray(row)) blank(row, " (not a list)");
+    else
+      row.slice(0, n).forEach((v, c) => {
+        if (v != null && finiteNumber(v) === undefined) blank(v, `, category ${c + 1}`);
+      });
+  }
 }
 
 /** What is wrong with a chart's lists, for a chart the pane could not open either. */
@@ -547,7 +569,9 @@ function valueProblem(cfg) {
     return {
       fatal: `none of the chart's values could be read: ${cells(seen.blank)} read as blank (the first is ${seen.first}); ${HOW}`,
     };
-  if (seen.blank > 0) return { note: `${cells(seen.blank)} read as blank (the first is ${seen.first}); ${HOW}` };
+  const blank = seen.blank + seen.rows.blank;
+  if (blank > 0)
+    return { note: `${cells(blank)} read as blank (the first is ${seen.first ?? seen.rows.first}); ${HOW}` };
   return {};
 }
 
@@ -719,8 +743,8 @@ function agendaScene(cfg) {
   return buildAgendaScene(chapters, {
     highlight,
     style: cfg.style,
-    // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
-    title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
+    // An object, a list or `false` is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
+    title: isNoText(cfg.title) ? "" : cfg.title,
     width: cfg.width,
     height: cfg.height,
   });
@@ -890,7 +914,7 @@ for (let i = 0; i < configs.length; i++) {
       dressing.push({
         configJson: JSON.stringify(cfg),
         // Not an object or a list, which would read "[object Object]" as the shape's name.
-        title: (cfg?.title !== null && typeof cfg?.title === "object" ? undefined : cfg?.title) ?? `Chart ${i + 1}`,
+        title: (isNoText(cfg?.title) ? undefined : cfg?.title) ?? `Chart ${i + 1}`,
         desc: scene.desc,
         altTitle: scene.title,
         // Where the live renderer would have put the chart's frame, in points —

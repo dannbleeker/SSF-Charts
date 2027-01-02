@@ -166,7 +166,7 @@ interface CellInk extends Ink {
   si: number;
   c: number;
   /** `zero` is the baseline, which no category or series owns. */
-  kind: "seg" | "stem" | "label" | "zero";
+  kind: "seg" | "stem" | "label" | "total" | "zero";
   at: number;
 }
 
@@ -220,12 +220,18 @@ function cellInks(nodes: SceneNode[], from: number): Map<number, CellInk[]> {
   for (let at = from; at < nodes.length; at++) {
     const n = nodes[at];
     // The line between a range's two dots belongs to neither.
-    const m = n.name ? /^(seg|stem|label)-(\d+)-(\d+)$/.exec(n.name.replace(/^range-/, "stem-9999-")) : null;
+    // A column's total belongs to no series, and a label is held off it as off any mark.
+    const name = n.name?.replace(/^range-/, "stem-9999-").replace(/^total-(\d+)/, "total-9999-$1");
+    const m = name ? /^(seg|stem|label|total)-(\d+)-(\d+)(?:-s\d+)?$/.exec(name) : null;
     if (!m) continue;
     const kind = m[1] as CellInk["kind"];
     let ink: Ink | null = null;
     if (kind === "label" && n.kind === "text") ink = inkOf(n);
-    else if (kind === "seg" && n.kind === "ellipse")
+    else if (kind === "total" && n.kind === "text") {
+      // With a space's room on either side: a label that only just clears it reads as one word with it ("90Net").
+      const box = inkOf(n);
+      ink = { ...box, x0: box.x0 - n.fontSize * 0.3, x1: box.x1 + n.fontSize * 0.3 };
+    } else if (kind === "seg" && n.kind === "ellipse")
       ink = { x0: n.cx - n.rx - 1, x1: n.cx + n.rx + 1, y0: n.cy - n.ry - 1, y1: n.cy + n.ry + 1 };
     else if (kind === "stem" && n.kind === "line")
       ink = {

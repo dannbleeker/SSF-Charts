@@ -255,3 +255,33 @@ describe("a Stop before Same scale reads the picture sizes", () => {
     R.resetStop();
   });
 });
+
+describe("a picture drawn of a chart the skill made without a scene mark", () => {
+  it("stands where the chart's frame stood", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    const group = chart();
+    group.tagStore.delete("POWERCHART_SCENE");
+    const kids = group.grouped as FakeShape[];
+    kids.splice(
+      kids.findIndex((s) => s.name === "title"),
+      1,
+    )[0].deleted = true;
+    groupBoxFollowsMembers(group);
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide({ ...cfg, render: "image" }, target, { width: 480, height: 300 });
+    expect(chart().top).toBeCloseTo(target.origin!.top, 0);
+  });
+});
+
+describe("a Stop while a chart's size is being read", () => {
+  it("ends the wait on a host that does not answer", async () => {
+    const { cfg, target, R } = await chartOnASlide("image");
+    const parts = await import("../src/render/parts-list-kept");
+    vi.spyOn(parts, "anchorIsPicture").mockReturnValue(new Promise(() => {}));
+    const { atSlideSize } = await import("../src/render/size-on-slide");
+    const read = atSlideSize(cfg, target);
+    R.requestStop();
+    await expect(read).resolves.toBeNull();
+    R.resetStop();
+  });
+});

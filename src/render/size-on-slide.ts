@@ -10,6 +10,7 @@ import { forgetGroupReadRefusal, ppRun } from "./host-run";
 import { measureResize, resizedSize } from "./in-place";
 import { anchorIsPicture } from "./parts-list-kept";
 import type { EditTarget } from "./render-types";
+import { untilStopped } from "./run-stop";
 import { buildStoredScene } from "./scene-limit";
 import type { SeenOnTheSlide } from "./shape-evidence";
 import { resolveChartsToUpdate } from "./update-resolve";
@@ -49,7 +50,12 @@ async function seenOnTheSlide(cfg: ChartConfig, target: EditTarget): Promise<See
  * neither, or PowerPoint would not say. The size is left as asked where the chart was not resized, the person has typed one
  * in the pane (theirs), or it is under the smallest a chart is drawn at.
  */
-export async function atSlideSize(cfg: ChartConfig, target: EditTarget): Promise<OnSlideSize | null> {
+export function atSlideSize(cfg: ChartConfig, target: EditTarget): Promise<OnSlideSize | null> {
+  // A Stop ends the wait for every caller, also on a read the host does not answer; what they draw next takes none of it.
+  return untilStopped(readAtSlideSize(cfg, target), null);
+}
+
+async function readAtSlideSize(cfg: ChartConfig, target: EditTarget): Promise<OnSlideSize | null> {
   try {
     const { prev, scale, cornerLost } = await seenOnTheSlide(cfg, target);
     const asWritten = cornerLost ? { cfg, cornerLost } : null;

@@ -6,12 +6,12 @@
  */
 import { type Scene } from "../core/scene";
 import { trace } from "../core/trace";
-import { hostAnswered, isLive, loadedValue, queueNullCheck, tagValue } from "./office-proxy-read";
+import { hostAnswered, isLive, loadedValue, queueNullCheck } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { boundedSync } from "./host-deadline";
 import { slideIdsListed } from "./slide-listed";
-import { CHART_DRAW_TAG, CHART_TAG, isPlaceholderShape } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_TAG, isGroupShape, isPlaceholderShape } from "./chart-tags";
 import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { queueGroupMembers, queuePartReads } from "./group-members";
 import { withStandingFrame } from "./begun-frame";
@@ -462,8 +462,8 @@ async function settleListedParts<
 
 /**
  * The members of a group that is to become a picture: a size and a title deleted by hand are read off them, and where its
- * frame stands if a write left it part-way (`withStandingFrame`). Asked once its scene mark is known, which only a chart
- * drawn as shapes has: `.group` of a picture is refused.
+ * frame stands if a write left it part-way (`withStandingFrame`). Asked of the shape's own kind, as `.group` of a picture is
+ * refused, and a chart the skill made before it stamped a scene mark is a group as much as any other.
  */
 async function membersOfGroupsToPicture<
   E extends {
@@ -472,14 +472,13 @@ async function membersOfGroupsToPicture<
     parts: PowerPoint.Shape[];
     reacquired: boolean;
     groupMembers?: PowerPoint.ShapeScopedCollection;
-    wasScene: PowerPoint.Tag | undefined;
   },
 >(context: PowerPoint.RequestContext, charts: E[]): Promise<Map<E, PowerPoint.ShapeScopedCollection>> {
   const members = new Map<E, PowerPoint.ShapeScopedCollection>();
   for (const e of charts) {
     if (!e.it.opts?.pictureBase64 || e.it.target.anchorIsNoGroup || e.groupMembers || e.parts.length || e.reacquired)
       continue;
-    const queued = e.wasScene && tagValue(e.wasScene) ? queueGroupMembers(e.old) : undefined;
+    const queued = isGroupShape(e.old) ? queueGroupMembers(e.old) : undefined;
     if (queued) members.set(e, queued);
   }
   if (!members.size) return members;

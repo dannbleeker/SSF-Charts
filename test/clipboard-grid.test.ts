@@ -166,3 +166,21 @@ describe("more units a heading ends on", () => {
     expect(performance.now() - t).toBeLessThan(200);
   });
 });
+
+describe("a heading that ends on a word a column is named by", () => {
+  it.each([
+    "Month, Index\n1,100\n2,104\n3,99",
+    "Age, antal\n18,230\n19,410\n20,3",
+    "Floor, M2\n1,450\n2,300\n3,120",
+    "Shop, Headcount\n101,12\n102,9\n103,4",
+  ])("stays two columns where its rows are numbered: %s", (text) => {
+    expect(parseClipboardGrid(text)[1]).toHaveLength(2);
+  });
+
+  it.each(["EUR/MWh", "DKK/kWh", "DKK/tCO2e", "g CO2/kWh", "km/h", "l/100 km", "DKK/share", "DKK 000", "%-point"])(
+    "keeps 'Price, %s' one column",
+    (unit) => {
+      expect(parseClipboardGrid(`Price, ${unit}\n12,5\n13,5`)).toEqual([[`Price, ${unit}`], ["12,5"], ["13,5"]]);
+    },
+  );
+});

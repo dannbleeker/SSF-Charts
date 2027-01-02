@@ -621,3 +621,52 @@ describe("a waterfall number that does not fit over its bar", () => {
     }
   });
 });
+
+describe("a cascade stage name with a line break", () => {
+  const stages = ["Total\ncontacts", "Answered\ncalls", "With a\ncase", "Solved in\nsupport"];
+
+  // Rows of numbers and whole names: a break in a name takes neither off its bar.
+  it.each([
+    [320, 240, undefined],
+    [400, 300, undefined],
+    [480, 300, 14],
+    [240, 200, undefined],
+  ])("shows what the name with a space shows (%sx%s at %s)", (width, height, fontSize) => {
+    const base: ChartConfig = {
+      kind: "cascade",
+      width,
+      height,
+      ...(fontSize && { style: { fontSize } }),
+      data: { categories: stages, series: [{ name: "n", values: [4986, 2500, 1500, 900] }] },
+    };
+    const read = (categories: string[]) =>
+      texts(buildChart({ ...base, data: { ...base.data, categories } }).nodes).map((n) => n.text.replace(/\n/g, " "));
+    const spaced = read(stages.map((s) => s.replace("\n", " ")));
+    const broken = read(stages);
+    const numbers = (all: string[]) => all.filter((t) => /%\)$|^[\d,]+$/.test(t)).length;
+    expect(numbers(broken)).toBeGreaterThanOrEqual(numbers(spaced));
+    const cut = (all: string[]) => all.filter((t) => t.includes("…")).length;
+    expect(cut(broken)).toBeLessThanOrEqual(cut(spaced));
+  });
+});
+
+describe("a dot label of two lines and its column's total", () => {
+  it("do not read as one word", () => {
+    const cfg: ChartConfig = {
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      data: { categories: ["a", "b", "c"], series: [{ name: "Net\nsales", values: [120, 90, 60] }] },
+      decorations: { barStyle: "dot", totals: true, segmentLabels: true, labelContent: ["series", "value"] },
+    };
+    const found = texts(buildChart(cfg).nodes).filter((n) => /^(label|total)-/.test(n.name ?? ""));
+    const boxes = found.map(ink);
+    for (const [i, a] of boxes.entries())
+      for (const [k, b] of boxes.entries())
+        if (i < k && found[i].name?.slice(0, 5) !== found[k].name?.slice(0, 5)) {
+          const apartX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+          const apartY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+          expect(Math.max(apartX, apartY), `${found[i].name} by ${found[k].name}`).toBeGreaterThan(2);
+        }
+  });
+});

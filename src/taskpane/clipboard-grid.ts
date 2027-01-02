@@ -75,7 +75,7 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
     const width = grid[0].length;
     if (width < 2 || grid.some((r) => r.length !== width)) continue;
     // A first line that is one heading ("Sales, net, USD", "Owner (Last,First)") is not counted: the lines under it decide.
-    const from = delim === "," && isOneHeading(whole[0][0] ?? "") ? 1 : 0;
+    const from = delim === "," && isOneHeading(whole[0][0] ?? "") && !namesAKeyedTable(whole) ? 1 : 0;
     const lines = whole.slice(from);
     if (delim === "," && lines.every((r) => isOneNumber(r[0] ?? ""))) continue;
     // "Smith, John": two fields, the second after a space. With more fields ("Region, 2024, 2025") that is how a CSV is typed.
@@ -112,7 +112,7 @@ const UNIT = String.raw`(?:%|'000|000s|kg|g|t|km|m2|m²|m|mio|mia|mill|mn|bn|k|t
 const MONEY = `(?:${CURRENCY_PREFIX}|${CURRENCY_ABBREVIATION_PATTERN}|[$€£¥])`;
 /** A heading's words, in any case ("Units", "Pct.", "FTEs"): counted things, shares, times, sizes and what a CO2 figure is in. */
 const HEADING_WORDS =
-  "pct percent procent units? hours? timer days? dage weeks? uger months? måneder years? år tonnes? tons? litres? liters? thousands? millions? billions? tusinde? pcs stk styk hrs? ftes? co2e? m3 m³ m2 m² mio mia mill min minutes? sek seconds? antal index headcount kg km bn"
+  "pct percent procent units? hours? timer days? dage weeks? uger months? måneder years? år tonnes? tons? litres? liters? thousands? millions? billions? tusinde? pcs stk styk hrs? ftes? co2e? m3 m³ m2 m² mio mia mill min minutes? sek seconds? antal index headcount kg km bn millioner mdr kvm km2 sqm bps"
     .split(" ")
     .map((word) => word.replace(/\p{Ll}/gu, (c) => `[${c}${c.toUpperCase()}]`))
     .join("|");
@@ -121,8 +121,10 @@ const HEADING_WORDS =
  * a million of one ("mio.kr.", "mia. kr."), "DKK in millions", shares, weights of CO2, data sizes and the words above. Only a
  * heading reads these: in a cell they are no part of a number.
  */
-const HEADING_ONLY = String.raw`per cent|% of total|(?:[mM](?:io|ia)|bn|[tT]usind)\.? ?[kK]r\.?|[tT]\.? ?(?:[kK]r\.?|${MONEY})|(?:thousands?|millions?|billions?) of ${MONEY}|${MONEY} in (?:thousands|millions|billions)|1[.,]?000|${MONEY}(?:m|mn|bn|k|mio|t)\.?|(?:[mMk]|bn|BN|mio)${MONEY}|${HEADING_WORDS}|pp|[kKmM]?[tT]CO2e?|[kK]?[tT]|[kKMGT]B|[kMGT]?Wh|[kMG]W|cm|mm|ha|M`;
-const HEADING_TOKEN = `(?:${HEADING_ONLY}|${UNIT})(?:/(?:${UNIT}|${HEADING_WORDS}))?`;
+const HEADING_ONLY = String.raw`per cent|% of total|(?:[mM](?:io|ia)|bn|[tT]usind)\.? ?[kK]r\.?|[tT]\.? ?(?:[kK]r\.?|${MONEY})|(?:thousands?|millions?|billions?) of ${MONEY}|${MONEY} in (?:thousands|millions|billions)|1[.,]?000|${MONEY}(?:m|mn|bn|k|mio|t)\.?|(?:[mMk]|bn|BN|mio)${MONEY}|${HEADING_WORDS}|pp|[kKmM]?[tT]CO2e?|[kK]?[tT]|[kKMGT]B|[kMGT]?Wh|[kMG]W|cm|mm|ha|M|000|(?:pct\.?|%)-point|[lL]/100 ?km`;
+const HEADING_ANY = `(?:${HEADING_ONLY}|${UNIT})`;
+/** What a unit may be per: any unit, and the things that name a column when they stand alone ("DKK/share", "km/h", "l/100 km"). */
+const HEADING_TOKEN = `${HEADING_ANY}(?:/(?:${HEADING_ANY}|share|h|s|100 ?km))?`;
 /** One token of what a heading ends on, in brackets or not, and the spaces behind it. Sticky: read once each, left to right. */
 const HEADING_UNIT_AT = new RegExp(String.raw`\(?(?:${HEADING_TOKEN})\.?\)?(?=[ /]|$) *`, "uy");
 
@@ -133,6 +135,17 @@ const endsOnUnit = (tail: string): boolean => {
   HEADING_UNIT_AT.lastIndex = lead[0].length;
   while (HEADING_UNIT_AT.test(tail)) if (HEADING_UNIT_AT.lastIndex === tail.length) return true;
   return false;
+};
+
+/**
+ * A heading that ends on one bare word ("Month, Index", "Age, antal") over three or more lines whose first field counts up by one: those are
+ * a table's row numbers, so the word is a column name and not a unit of the one column.
+ */
+const namesAKeyedTable = (lines: string[][]): boolean => {
+  const heading = lines[0][0] ?? "";
+  if (!/, +\p{L}+\p{Nd}?\s*$/u.test(heading) || lines.length < 4) return false;
+  const keys = lines.slice(1).map((r) => /^\s*(\d+),/.exec(r[0] ?? "")?.[1]);
+  return keys.every((k, i) => k !== undefined && (i === 0 || Number(k) === Number(keys[i - 1]) + 1));
 };
 
 /** One heading with commas in it: they all stand inside brackets, or what follows the last is its unit. */

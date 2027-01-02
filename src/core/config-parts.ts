@@ -220,14 +220,20 @@ export function partsCut(cfg: ChartConfig): { part: string; given: number; drawn
   return lists.flatMap(([part, given, drawn]) => (given > drawn ? [{ part, given, drawn }] : []));
 }
 
-/** The series that hold values past the last category, which no chart draws; blanks there are nothing lost. */
+/** The rows of `data` that hold one value a category beside the series. Every check of value cells walks these too. */
+export const VALUE_ROWS = ["hundredPercent", "xExtent"] as const;
+
+/** The series and value rows that hold values past the last category, which no chart draws; blanks there are nothing lost. */
 export function valuesPastCategories(data: ChartData | undefined): { name: string; given: number }[] {
   if (!Array.isArray(data?.series) || !Array.isArray(data.categories)) return [];
   const n = data.categories.length;
-  return data.series.flatMap((s, i) => {
-    const values: unknown = s?.values;
+  const rows: [string, unknown][] = [
+    ...data.series.map((s, i): [string, unknown] => [labelText(s?.name).trim() || `Series ${i + 1}`, s?.values]),
+    ...VALUE_ROWS.map((row): [string, unknown] => [row, data[row]]),
+  ];
+  return rows.flatMap(([name, values]) => {
     if (!Array.isArray(values) || values.length <= n || !values.slice(n).some((v) => v != null && v !== "")) return [];
-    return [{ name: labelText(s.name).trim() || `Series ${i + 1}`, given: values.length }];
+    return [{ name, given: values.length }];
   });
 }
 

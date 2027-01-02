@@ -201,3 +201,36 @@ describe("lines", () => {
     expect(struck(cfg)).toEqual([]);
   });
 });
+
+describe("a waterfall number made smaller to stand in its bar", () => {
+  const waterfall = (
+    values: (number | null)[],
+    total: number,
+    width: number,
+    height: number,
+    more: Partial<ChartConfig> = {},
+    categories = values.map((_, i) => `C${i}`),
+  ): ChartConfig => ({
+    kind: "waterfall",
+    width,
+    height,
+    data: { categories, series: [{ name: "s", values }] },
+    waterfall: { totalIndices: [total] },
+    ...more,
+  });
+
+  it.each([
+    waterfall([-26733570.3, -27786189.8, 100419210.2, -46920925.1, 51178702.6, null], 5, 150, 220, {
+      horizontal: true,
+    }),
+    waterfall([0.3, -2.2, 4.4, 0.2, 4.9], 4, 240, 100, { style: { fontSize: 18 } }, [
+      "Region 0",
+      "A1",
+      "Two\nlines2",
+      "Q3",
+      "A4",
+    ]),
+  ])("is not set across the zero line ($width x $height)", (cfg) => {
+    expect(struck(cfg).filter((s) => s.startsWith("label-"))).toEqual([]);
+  });
+});

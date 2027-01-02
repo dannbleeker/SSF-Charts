@@ -189,11 +189,12 @@ function stageNodes(
   if (d.overH && h < oneLineH(nameFs, numberFs))
     return [...nodes, ...stageNameOver(d, c, x, onOneLine(stage), counted ? formatNumber(v, fmt) : "")];
   // A name of several lines keeps them where the bar has room for them all, and stands on one line where it has not.
+  // Which rows the bar has at all is asked of the one line, so a break in a name takes no number off its bar.
   const extra = extraLinesHeight(lineCount(stage), nameFs);
   const lineTotal = 1 + (pct != null ? 1 : 0) + 1;
-  const roomy = h >= fs * (2.2 + (lineTotal - 1) * 1.4) + extra && h * 0.32 >= fs * 1.86 + extra;
+  const holds = (more: number) => h >= fs * (2.2 + (lineTotal - 1) * 1.4) + more && h * 0.32 >= fs * 1.86 + more;
   const lines = [
-    { text: roomy ? stage : onOneLine(stage), y: plot.y + h * 0.18, bold: false, size: nameFs },
+    { text: holds(extra) ? stage : onOneLine(stage), y: plot.y + h * 0.18, bold: false, size: nameFs },
     { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: numberFs * 1.05 },
     ...(pct != null
       ? [
@@ -213,7 +214,7 @@ function stageNodes(
   const [name, value, share] = lines.map((l) => l.text);
   // A bar too low for the name near its top holds it in the middle, with or without the numbers.
   const onlyName = name && d.categoryAxis && h >= oneLineH(nameFs, numberFs) && h < fs * 2.2 ? [name] : undefined;
-  const numbered = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
+  const numbered = d.segmentLabels && !holds(0) ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
   const rows = numbered ?? onlyName;
   if (rows) {
     const size = Math.min(numberFs, nameFs);
@@ -492,7 +493,8 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     ),
     sizeForAll(shares, barW - 4, fs, Math.min(fs, MIN_LABEL_FS), false),
   );
-  const nameFs = stageNameSize(stages, barW - 4, fs);
+  // Sized as one line each, as a name with a space is: a name that has to stand so is then never cut for its break.
+  const nameFs = stageNameSize(stages.map(onOneLine), barW - 4, fs);
   // A bar too low for any text has its name and number over it, in a row taken from the plot.
   const tooLow = values.some((v) => (v / v0) * plot.h < oneLineH(nameFs, numberFs));
   const overH = tooLow && (decor.segmentLabels || decor.categoryAxis) && plot.h > fs * 6 ? fs * 1.4 : 0;

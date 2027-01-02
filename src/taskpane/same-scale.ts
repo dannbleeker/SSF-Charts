@@ -12,7 +12,6 @@ import { buildStoredScene, isBuildable } from "../render/scene-limit";
 import {
   isStopped,
   isStopRequested,
-  untilStopped,
   mayNotMatchOf,
   untouchedOf,
   listChartsInDeck,
@@ -625,9 +624,9 @@ interface RedrawOutcome {
 async function keepPictureSizes(rescaled: Rescaled, pictures: RedrawOutcome["pictures"]) {
   const sizes: (OnSlideSize["size"] | undefined)[] = [];
   for (const [k, c] of rescaled.entries()) {
-    // A Stop ends the reads at once, also on one the host does not answer; the redraws below take none of them.
+    // A Stop ends the reads (`atSlideSize` releases the one it is waiting on); the redraws below take none of them.
     if (isStopRequested()) break;
-    const sized = pictures[k].png ? await untilStopped(atSlideSize(c.cfg, c.target), null) : null;
+    const sized = pictures[k].png ? await atSlideSize(c.cfg, c.target) : null;
     if (!sized?.size) continue;
     c.cfg = sized.cfg;
     c.scene = buildStoredScene(sized.cfg);

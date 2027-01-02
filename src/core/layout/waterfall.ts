@@ -285,16 +285,17 @@ function linesThrough(d: WaterfallDraw, c: number): number[] {
 
 /**
  * A step that crosses zero has the baseline through the middle of its bar, where its number is centred, and the line
- * strikes it. The number moves into the larger side of the bar where it fits there, and stays put where neither does.
+ * strikes it. The number moves into the larger side of the bar where it fits there; null where neither does, and inside
+ * the bar it would be struck.
  */
-function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number): Rect {
+function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number): Rect | null {
   const { H, frame, qOf } = d;
   const z = H ? frame.x + qOf(0) : frame.y + frame.h - qOf(0);
   const [p, len] = H ? [r.x, r.w] : [r.y, r.h];
   const tw = textWidth(label, labelFs);
   if (z <= p || z >= p + len || Math.abs(z - (p + len / 2)) >= (H ? tw / 2 + 1 : labelFs * 0.5)) return r;
   const [q0, q1] = z - p >= p + len - z ? [p, z] : [z, p + len];
-  if (q1 - q0 < (H ? tw + 6 : labelFs * (0.25 + inkLines(label)))) return r;
+  if (q1 - q0 < (H ? tw + 6 : labelFs * (0.25 + inkLines(label)))) return null;
   return H ? { ...r, x: q0, w: q1 - q0 } : { ...r, y: q0, h: q1 - q0 };
 }
 
@@ -350,6 +351,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   // keeps a zero-size font (rejected by OOXML) out.
   if (!label || !(d.labelFs > 0)) return null;
   let labelFs = d.labelFs;
+  const clear = (f: number) => offZeroLine(d, r0, label, f) !== null;
   let fits = fitsInBar(d, r0, label, b.isTotal, labelFs);
   // A segment of a stacked bar has nowhere but its own place for its number. It is made smaller for the bar's width
   // alone: one too low for its number is left without, rather than given a smaller one than its neighbours.
@@ -359,10 +361,11 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
     const within = segment ? narrowedFs(d, r0, label, labelFs) : inBarFs(d, r0, label, b.isTotal, labelFs);
     // A bar that stands in the title's band has no room for it there either.
     const underTitle = H || r0.y + r0.h / 2 - within * 0.6 >= d.top;
-    if (within > (out?.fs ?? 0) && underTitle) [labelFs, fits] = [within, true];
+    // Making a number smaller to stand in its bar never trades a place outside for one the zero line strikes.
+    if (within > (out?.fs ?? 0) && underTitle && (!out?.fs || clear(within))) [labelFs, fits] = [within, true];
     else if (!out?.fs) return null;
   }
-  const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
+  const r = (fits && offZeroLine(d, r0, label, labelFs)) || r0;
   const side = fits ? null : out!.side;
   const boxW = fits ? (H ? r.w + 12 : Math.min(r.w + 12, d.slotLen)) : out!.boxW;
   const fs = fits ? labelFs : out!.fs;

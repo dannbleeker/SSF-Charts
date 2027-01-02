@@ -1116,7 +1116,7 @@ widen for the longest total, and the last tick of a sideways axis or of a
 scatter's x axis moves onto the chart by exactly the part that hung off it.
 Where even that cannot hold the number it shrinks toward 5pt, and below that it
 is not drawn. In a waterfall whose bars are narrower than their numbers, the numbers
-stand over the bars; a stacked bar's segments print theirs smaller. A chart whose numbers already fit keeps the plot it had.
+stand over the bars, or are set smaller inside a bar where that is the only or the larger fit; a stacked bar's segments print theirs smaller. A chart whose numbers already fit keeps the plot it had.
 
 **A number is never cut with an ellipsis, wherever it is clipped.** The walk that
 shortens a label to its room (`ellipsize` in `scene.ts`, behind `clipToWidth` and
@@ -1677,7 +1677,7 @@ numbers Excel stores:
   the text cells of the data block must agree on the convention, and a real number in the
   selection takes no part in that vote.
 - **A data cell that holds no number** (text such as "n/a", "tbd" or "-", an error such as `#N/A` or `#DIV/0!`, or `TRUE`/`FALSE`) is a gap in the chart, and the note under the JSON says how many
-  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `=`, `Σ`);
+  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, the `100%=` and `X extent` rows, and the marks a waterfall takes as a total (`e`, `=`, `Σ`);
   nor a text cell that starts with `=` (above), which is a gap by design.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate

@@ -15,6 +15,12 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Round 221, pasting** a CSV whose header ends on a word that names a column ("Month, Index") keeps two columns where its rows are numbered, and a unit per something ("EUR/MWh", "km/h", "DKK/share") keeps one column. Test: `test/clipboard-grid.test.ts`.
+- **Round 221, a chart made by the skill** stays in place when it becomes a picture after its title was deleted by hand, and Stop ends the read of a picture chart's size at Update too. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
+- **Round 221, the skill's scripts** say when a value in `hundredPercent` or `xExtent` could not be read or runs past the last category, and a title of `false` no longer names a preview file. Tests: `test/skill-scripts-unreadable-values.test.ts`, `test/render-batch-file-names.test.ts`.
+- **Round 221, a cascade stage name with a line break** shows the same numbers and the whole name, as the name written with a space does. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
+- **Round 221, a waterfall number** is no longer made smaller into a bar where the zero line runs through it. Test: `test/a-number-is-not-struck-by-the-zero-line.test.ts`.
+- **Round 221, a trend line's note and a callout** are shrunk, or left out, on a chart too small for them instead of running off it, and a dot label keeps off its column's total. Tests: `test/a-note-on-a-small-chart-stays-on-it.test.ts`, `test/a-label-of-two-lines-stays-inside.test.ts`.
 - **Round 220, names and labels of two lines** stay inside cascade, combo, slope, scatter quadrant, line point and dot charts. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
 - **Round 220, a waterfall number** that did not fit outside its bar, or only smaller there, is set inside the bar. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
 - **Round 220, a title deleted by hand** no longer moves a picture chart down at an Update, and a hand-given size is read again after PowerPoint refused a group read. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
