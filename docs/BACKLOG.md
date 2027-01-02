@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-31, 15 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2027-01-02, 14 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -61,7 +61,6 @@ numbers.
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
     49  a resize by hand: two cases that are not kept
-    50  the fake host is kinder than PowerPoint about .group on a shape that is no group
 
 ### For the owner
 
@@ -154,12 +153,6 @@ closed on 2026-12-31. Neither of these is a small fix.
 - A chart WITHOUT A TITLE that an earlier version laid out another way goes back to its stored size at its next update. The size is read
   against what today's version draws from the stored settings; a title's box does not depend on the layout, and nothing else says the width.
   Storing the drawn size with the chart would cover it, but every write in place would have to keep that note true.
-
-**50. `.group` on a shape that is no group.** PowerPoint takes the access and refuses the whole sync. The fake host throws at the access,
-which the add-in catches, so the suite runs on a kinder host. An update of a chart with no parts list asks this and recovers by a second
-read (`update-resolve.ts`, "left until measured"). Seen on 2026-12-31, when it hid a fault in the picture chart's size. With the fake
-made strict everywhere (`faults.refuseGroupOfNonGroup` turns it on for one test), eight tests in six files fail. Which of them are the
-product's fault has not been looked at.
 
 ## 2. Rejected or already covered (do not re-propose)
 

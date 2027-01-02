@@ -23,6 +23,7 @@ import {
   originOf,
   partIdsOf,
   readChartTagValues,
+  noGroupField,
 } from "./chart-tags";
 import { supports } from "./host-support";
 import { idsOf, slideCount } from "./deck-slides";
@@ -377,6 +378,7 @@ async function chartsOfLookups(
           origin: originOf(origin),
           ...nonceField(draw),
           partIds: partIdsOf(parts, at.id),
+          ...noGroupField(l.shape),
         },
       });
       return true;
