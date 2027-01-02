@@ -23,6 +23,7 @@ import {
   type EditTarget,
   type InsertOptions,
   type UpdatedTargets,
+  atSlideSize,
 } from "../render/powerpoint";
 import { chartPicture, rescueStands } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
@@ -613,12 +614,26 @@ interface RedrawOutcome {
 }
 
 /**
+ * A picture has no shapes for the redraw to take a hand resize off, so it is read here: a picture chart keeps its size on
+ * the slide as well as the shared scale.
+ */
+async function keepPictureSizes(rescaled: Rescaled): Promise<void> {
+  for (const c of rescaled) {
+    const sized = c.cfg.render === "image" ? await atSlideSize(c.cfg, c.target) : null;
+    if (!sized) continue;
+    c.cfg = sized;
+    c.scene = buildStoredScene(sized);
+  }
+}
+
+/**
  * Rasterise the image-mode charts and redraw every chart one at a time. A chart whose redraw fails is left as it was (the new chart is
  * drawn beside the old one first), and `fails` says which.
  */
 async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
   // Rasterise every image-mode chart before any redraw starts: awaiting a canvas inside a request context is slow
   // and unsafe.
+  await keepPictureSizes(rescaled);
   const pictures = await Promise.all(rescaled.map((c) => chartPicture(c.cfg, c.scene)));
   const fails = collectRedrawFailures();
   const applied = await updateOneByOne(

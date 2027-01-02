@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
-import { hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
+import { faults, hostSlideSize, installHost, makeSlide, trips, type FakeShape } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -12,9 +12,20 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 vi.mock("../src/taskpane/chart-picture", async (orig) => ({
   ...(await orig<typeof import("../src/taskpane/chart-picture")>()),
   chartPicture: (cfg: ChartConfig) => Promise.resolve(cfg.render === "image" ? { png: PNG } : {}),
+  rasterizeScene: () => Promise.resolve(PNG),
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+// A PowerPoint that cannot swap a slide, so a redraw that fails goes on to the picture.
+const host = vi.hoisted(() => ({ canSwap: true }));
+vi.mock("../src/render/host-support", async (orig) => {
+  const real = await orig<typeof import("../src/render/host-support")>();
+  return { ...real, canInsertSlidesFromBase64: () => host.canSwap && real.canInsertSlidesFromBase64() };
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  host.canSwap = true;
+});
 
 async function chartOnASlide(render: ChartConfig["render"]) {
   const slides = [makeSlide("s1")];
@@ -33,7 +44,7 @@ async function chartOnASlide(render: ChartConfig["render"]) {
     ...(render === "image" ? { pictureBase64: PNG } : {}),
   }))!;
   const chart = () => slides[0].created.find((s: FakeShape) => !s.deleted && s.tagStore.has("POWERCHART_CONFIG"))!;
-  return { cfg, target, chart };
+  return { cfg, target, chart, slides, R };
 }
 
 const resize = (s: FakeShape, width: number, height: number) => Object.assign(s, { width, height });
@@ -51,18 +62,61 @@ describe("a picture chart resized by hand", () => {
   it("takes a size typed in the pane over the one on the slide", async () => {
     const { cfg, target, chart } = await chartOnASlide("image");
     resize(chart(), 360, 240);
-    const { atPictureSize } = await import("../src/taskpane/picture-size");
-    expect(await atPictureSize({ ...cfg, width: 500 }, target)).toBeNull();
+    const { atSlideSize } = await import("../src/render/size-on-slide");
+    expect(await atSlideSize({ ...cfg, width: 500 }, target)).toBeNull();
   });
 
-  it("is left alone where it was not resized, and where it is native shapes", async () => {
+  it("is left alone where it was not resized", async () => {
     const picture = await chartOnASlide("image");
-    const { atPictureSize } = await import("../src/taskpane/picture-size");
-    expect(await atPictureSize(picture.cfg, picture.target)).toBeNull();
+    const { atSlideSize } = await import("../src/render/size-on-slide");
+    expect(await atSlideSize(picture.cfg, picture.target)).toBeNull();
     const shapes = await chartOnASlide("shapes");
-    resize(shapes.chart(), 360, 240);
-    const again = await import("../src/taskpane/picture-size");
-    expect(await again.atPictureSize(shapes.cfg, shapes.target)).toBeNull();
+    const again = await import("../src/render/size-on-slide");
+    expect(await again.atSlideSize(shapes.cfg, shapes.target)).toBeNull();
+  });
+
+  it("keeps the size of a chart of shapes that Update turns into a picture", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    resize(chart(), 360, 240);
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide({ ...cfg, render: "image" }, target, { width: 480, height: 300 });
+    // To a point or two: a group's box is its ink, which is not quite the chart's frame.
+    const kept = JSON.parse(chart().tagStore.get("POWERCHART_CONFIG")!) as ChartConfig;
+    expect(kept.width).toBeCloseTo(360, -1);
+    expect(kept.height).toBeCloseTo(240, -1);
+  });
+
+  it("keeps the size of a chart of shapes that Update has to draw as a picture", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    host.canSwap = false;
+    resize(chart(), 360, 240);
+    faults.failSyncOn = trips.syncs + 1;
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide({ ...cfg, title: "New" }, target, { width: 480, height: 300 });
+    faults.failSyncOn = 0;
+    const kept = JSON.parse(chart().tagStore.get("POWERCHART_CONFIG")!) as ChartConfig;
+    expect(kept.title).toBe("New");
+    expect(kept.width).toBeCloseTo(360, -1);
+    expect(kept.height).toBeCloseTo(240, -1);
+  });
+
+  it("keeps its size on the slide when Same scale redraws it", async () => {
+    const { chart, cfg, slides, R } = await chartOnASlide("image");
+    slides.push(makeSlide("s2"));
+    const other: ChartConfig = {
+      ...cfg,
+      data: { ...cfg.data, series: cfg.data.series.map((x) => ({ ...x, values: x.values.map((v) => v! * 3) })) },
+    };
+    await R.insertSceneIntoSlide(buildChart(other), {
+      tagData: JSON.stringify(other),
+      slideId: "s2",
+      pictureBase64: PNG,
+    });
+    resize(chart(), 360, 240);
+    const { doSameScale } = await import("../src/taskpane/same-scale");
+    await doSameScale("deck");
+    expect([chart().width, chart().height]).toEqual([360, 240]);
+    expect(JSON.parse(chart().tagStore.get("POWERCHART_CONFIG")!)).toMatchObject({ width: 360, height: 240 });
   });
 });
 

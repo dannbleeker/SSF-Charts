@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { finiteNumber } from "../authored-number";
-import { contrastInk, textWidth, type SceneNode, maxLineInk } from "../scene";
+import { contrastInk, extraLinesHeight, maxLineCount, maxLineInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import {
   chartWideFormat,
@@ -67,6 +67,10 @@ function bracketRoom(
  * date the same way. A label is fitted to `bracketRoom`: shrunk, then a name is cut and a pair of dates left out. A
  * bracket whose row the chart is too low for is not drawn.
  */
+/** How far beyond one line the tallest bracket name stands: every lane is that much taller. */
+const bracketMore = (brackets: readonly { label: string }[], fs: number) =>
+  extraLinesHeight(maxLineCount(brackets.map((b) => b.label)), fs);
+
 function bracketNodes(
   brackets: readonly { label: string; from: number; to: number }[],
   { lanes, shownLanes }: { lanes: readonly number[]; shownLanes: number },
@@ -77,11 +81,13 @@ function bracketNodes(
 ): SceneNode[] {
   const out: SceneNode[] = [];
   const fs = style.fontSize;
+  const more = bracketMore(brackets, fs);
   brackets.forEach((b, i) => {
     if (lanes[i] >= shownLanes) return;
     const x1 = toX(b.from);
     const x2 = toX(b.to);
-    const y = titleH + fs * 1.5 + lanes[i] * fs * 1.9;
+    // A name with a line break takes its lines over its own bracket, in a lane that much taller.
+    const y = titleH + fs * 1.5 + more + lanes[i] * (fs * 1.9 + more);
     if (y + 3.5 > height) return;
     const text = b.label || spanLabel(b.from, b.to);
     const room = bracketRoom(brackets, lanes, i, toX, width);
@@ -98,9 +104,9 @@ function bracketNodes(
       out.push({
         kind: "text",
         x: (x1 + x2 - room) / 2,
-        y: y - fs * 1.35,
+        y: y - fs * 1.35 - more,
         w: room,
-        h: fs * 1.3,
+        h: fs * 1.3 + more,
         text: fits ? text : clipToWidth(text, labelFs, room, true),
         fontSize: labelFs,
         bold: true,
@@ -435,10 +441,9 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
   const titleH = titleHeight(cfg, style);
   // The rows of brackets take at most a third of the height, and always one: more would grow the plot back through them.
   const lanes = bracketLanes(rows.brackets);
-  const shownLanes = lanes.length
-    ? Math.min(maxOf(lanes) + 1, Math.max(1, Math.floor(cfg.height / 3 / (fs * 1.9))))
-    : 0;
-  const bracketH = shownLanes * fs * 1.9;
+  const lane = fs * 1.9 + bracketMore(rows.brackets, fs);
+  const shownLanes = lanes.length ? Math.min(maxOf(lanes) + 1, Math.max(1, Math.floor(cfg.height / 3 / lane))) : 0;
+  const bracketH = shownLanes * lane;
   const headerH = fs * 1.6;
   const gutters = ganttGutters(cfg, rows, fs);
   const { catW, ownerW, remarkW, colsW } = gutters;
@@ -461,7 +466,7 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
   // bound by the row and shrunk together, so one row reads at one size. Zero means the row cannot carry a name: it
   // is dropped and the bar still shows the span.
   // A name with line breaks takes that many lines of its row.
-  const rowFs = bandFontSize(fs, slotH, 0.5 + maxLineInk(cfg.data.categories));
+  const rowFs = bandFontSize(fs, slotH, 0.5 + maxLineInk([...rows.acts, ...rows.owners, ...rows.remarks]));
   /** The in-bar span label and the remark are drawn at 0.9 of the row font, so they floor later; zero means no room. */
   const smallRowFs = rowFs * 0.9 >= MIN_LABEL_FS ? rowFs * 0.9 : 0;
   const barH = Math.min(slotH * 0.55, fs * 1.4);

@@ -3,7 +3,7 @@
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
 import { differenceArrowEnd } from "./combo-axis";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { extraLinesHeight, inkLines, lineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
 import { formatNumber, niceTicks, resolveFormat, shareDecimals, valueLabelFormat } from "../format";
@@ -12,6 +12,7 @@ import { checkNodeBudget } from "../node-budget";
 import {
   titleInkBottom,
   aboveMarkFontSize,
+  pointLabelLines,
   labelBesidePoint,
   pointLabelBox,
   pointLabelNumber,
@@ -256,7 +257,7 @@ export function comboOverlay(
     result,
     H,
     zero: zeroLineAt(nodes, H),
-    pointFs: H ? bandFontSize(fs, rowPitch, 1.4) : fs,
+    pointFs: H ? bandFontSize(fs, rowPitch, 1.4 + extraLinesHeight(lineLabelLines(cfg, decor, plan.lines), 1)) : fs,
     rowPitch,
     toYs: comboLineScales(plan.lines, plan.independent, H, anchors.plot, lineToY),
     lineFmts,
@@ -269,6 +270,10 @@ export function comboOverlay(
   };
   return { ...ov, rowFs: comboRowFontSizes(ov, anchors.categoryX.length) };
 }
+
+/** The lines the tallest point label of the lines `lines` draws on (`pointLabelLines`). */
+const lineLabelLines = (cfg: ChartConfig, decor: Decorations, lines: readonly Series[]): number =>
+  pointLabelLines(decor, lines.map(printedSeriesName), cfg.data.categories);
 
 /**
  * How big each of line `li`'s point labels may be, given the ones beside it. Zero means there is no room and the label is
@@ -348,7 +353,7 @@ function comboPointLabel(
   // Upright the label hangs above its mark (`pt.y / 1.3` is where its top ink lands) and sits between the marks either side
   // of it, so it takes the smaller of the bounds.
   const uprightPointFs = Math.min(
-    aboveMarkFontSize(fs, pt.y, titleInkBottom(cfg, style), 1.3),
+    aboveMarkFontSize(fs, pt.y, titleInkBottom(cfg, style), 0.3 + inkLines(comboText)),
     neighbourFs[c],
     rowFs[li][c],
   );
@@ -361,6 +366,8 @@ function comboPointLabel(
   // Categories run down a bar chart, so a label ABOVE its point would sit
   // on the neighbouring category's row; put it beside the mark instead.
   const under = underZero(pt.y, uprightPointFs, ov.zero, anchors.plot.y + anchors.plot.h);
+  // A name with a line break is a number on more lines: the box holds them all, above the mark or beside it.
+  const more = extraLinesHeight(lineCount(comboText), beside ? rowFs[li][c] : uprightPointFs);
   const hung = pointLabelBox(pt.x, textWidth(comboText, uprightPointFs) + 4, cfg.width);
   return beside
     ? {
@@ -369,9 +376,9 @@ function comboPointLabel(
         // category names.
         x: beside.x,
         // A mekko row can be thinner than its number, at the head or the foot of the chart too.
-        y: Math.max(0, Math.min(pt.y - rowFs[li][c] * 0.7, cfg.height - rowFs[li][c] * 1.4)),
+        y: Math.max(0, Math.min(pt.y - rowFs[li][c] * 0.7 - more / 2, cfg.height - rowFs[li][c] * 1.4 - more)),
         w: beside.w,
-        h: rowFs[li][c] * 1.4,
+        h: rowFs[li][c] * 1.4 + more,
         text: comboText,
         number,
         fontSize: rowFs[li][c],
@@ -385,9 +392,9 @@ function comboPointLabel(
         x: hung.x,
         // Upright the label sits ABOVE its mark, fitted to the band the mark leaves; below the legibility floor
         // `uprightPointFs` is 0 and it is not drawn. Just under the zero line it goes below its mark, as a line's does.
-        y: under ? pt.y + uprightPointFs * 0.25 : pt.y - uprightPointFs * 1.65,
+        y: under ? pt.y + uprightPointFs * 0.25 : pt.y - uprightPointFs * 1.65 - more,
         w: hung.w,
-        h: uprightPointFs * 1.4,
+        h: uprightPointFs * 1.4 + more,
         text: comboText,
         number,
         fontSize: uprightPointFs,
