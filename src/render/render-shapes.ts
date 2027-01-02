@@ -19,7 +19,7 @@ import {
   settleBatch,
   type PictureCleanup,
 } from "./draw-debris";
-import { throwIfStopped } from "./run-stop";
+import { throwIfStopped, withStopGrace } from "./run-stop";
 import { forgetShapesDrawnOn, notePictureRefused, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import {
   boundedSync,
@@ -29,7 +29,7 @@ import {
   lastAnsweredMs,
   withTimeout,
 } from "./host-deadline";
-import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
+import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS, STOP_GRACE_MS } from "./host-timing";
 import { nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
 import { assertDrawable } from "./scene-limit";
 import { pushAll } from "../core/agg";
@@ -351,10 +351,14 @@ export async function renderShapesChunked(
     const batchStarted = Date.now();
     // Budget per BATCH, not per chart: a stalled host must still be caught.
     try {
-      await withTimeout(
-        settleBatch(context.sync(), created.slice(before)),
-        BATCH_TIMEOUT_MS,
-        `drawing shapes ${upTo - (created.length - before) + 1}-${upTo} of ${total}`,
+      // A Stop pressed while the host is silent on the batch is not held for its whole budget.
+      await withStopGrace(
+        withTimeout(
+          settleBatch(context.sync(), created.slice(before)),
+          BATCH_TIMEOUT_MS,
+          `drawing shapes ${upTo - (created.length - before) + 1}-${upTo} of ${total}`,
+        ),
+        STOP_GRACE_MS,
       );
     } catch (err) {
       // The deadline is ours, not the host's: the sync inside it has not answered and may still land. Said here because `settleBatch`

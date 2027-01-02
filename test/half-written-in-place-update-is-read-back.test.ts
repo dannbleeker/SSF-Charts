@@ -263,6 +263,26 @@ describe("a sync of an in-place update the host never answers", () => {
     expect(sceneIs(slide, from, to)).toBe("a");
   }, 90_000);
 
+  it("a Stop pressed while a REPAIR's write is unanswered ends after the grace too", async () => {
+    const { slide, target } = await draw(from);
+    _setBatchTimeoutForTest(2_000);
+    _setStopGraceForTest(60);
+    // The update's second write is dropped, so the chart is part new; the repair's first write (the third) is dropped too.
+    faults.writeFates = [
+      { nth: 2, fate: "dropped" },
+      { nth: 3, fate: "dropped" },
+    ];
+    let pressed = 0;
+    const stopper = setTimeout(() => {
+      pressed = Date.now();
+      requestStop();
+    }, 2_600);
+    await update(target, to);
+    clearTimeout(stopper);
+    expect(pressed, "the update ended before the Stop was pressed").toBeGreaterThan(0);
+    expect(Date.now() - pressed, "the Stop waited for the repair write's deadline").toBeLessThan(900);
+  }, 30_000);
+
   it("a Stop after the stalled sync that wrote NOTHING is a Stop with the chart untouched, proven by the read", async () => {
     const { slide, target } = await draw(from);
     faults.writeFates = [{ nth: 1, fate: "dropped" }];
