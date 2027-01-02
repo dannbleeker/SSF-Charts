@@ -4,6 +4,7 @@ import {
   ellipsizeName,
   extraLinesHeight,
   labelLines,
+  lineCount,
   nameBeside,
   textWidth,
   type SceneNode,
@@ -15,6 +16,9 @@ import { MIN_LABEL_FS, titleInkBottom, firstSeriesValues, fitPlot, footnoteH, ti
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 import { maxOf, pushAll } from "../agg";
+
+/** A label on one line, where what holds it has no room for its breaks. */
+const onOneLine = (text: string): string => labelLines(text).join(" ");
 
 /** What every stage of a cascade is drawn against. */
 interface CascadeDraw {
@@ -183,9 +187,13 @@ function stageNodes(
   const ink = contrastInk(fill, style.background);
   const nodes: SceneNode[] = [{ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` }];
   if (d.overH && h < oneLineH(nameFs, numberFs))
-    return [...nodes, ...stageNameOver(d, c, x, stage, counted ? formatNumber(v, fmt) : "")];
+    return [...nodes, ...stageNameOver(d, c, x, onOneLine(stage), counted ? formatNumber(v, fmt) : "")];
+  // A name of several lines keeps them where the bar has room for them all, and stands on one line where it has not.
+  const extra = extraLinesHeight(lineCount(stage), nameFs);
+  const lineTotal = 1 + (pct != null ? 1 : 0) + 1;
+  const roomy = h >= fs * (2.2 + (lineTotal - 1) * 1.4) + extra && h * 0.32 >= fs * 1.86 + extra;
   const lines = [
-    { text: stage, y: plot.y + h * 0.18, bold: false, size: nameFs },
+    { text: roomy ? stage : onOneLine(stage), y: plot.y + h * 0.18, bold: false, size: nameFs },
     { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: numberFs * 1.05 },
     ...(pct != null
       ? [
@@ -202,7 +210,6 @@ function stageNodes(
   // the gap between them shrinks with the bar while their ink does not. The real check is the gap each line leaves
   // the last one, measured.
   let lastCentre = -Infinity;
-  const roomy = h >= fs * (2.2 + (lines.length - 1) * 1.4) && h * 0.32 >= fs * 1.86;
   const [name, value, share] = lines.map((l) => l.text);
   // A bar too low for the name near its top holds it in the middle, with or without the numbers.
   const onlyName = name && d.categoryAxis && h >= oneLineH(nameFs, numberFs) && h < fs * 2.2 ? [name] : undefined;
@@ -240,8 +247,9 @@ function stageNodes(
     if (h < fs * (2.2 + i * 1.4)) break; // bar too short for more lines
     // A number that does not fit at the smallest size is left out, not cut.
     if (i > 0 && textWidth(line.text, line.size, line.bold) > barW - 4) continue;
-    // Both are centred in a `fs * 1.4` box, so their centres carry the spacing.
-    const centre = line.y + fs * 0.7;
+    // Each is centred in its box, so their centres carry the spacing.
+    const more = i === 0 ? extraLinesHeight(lineCount(line.text), line.size) : 0;
+    const centre = line.y + fs * 0.7 + more;
     if (centre - lastCentre < line.size * 1.05) break;
     lastCentre = centre;
     nodes.push({
@@ -249,7 +257,7 @@ function stageNodes(
       x: x + 2,
       y: line.y,
       w: barW - 4,
-      h: fs * 1.4,
+      h: fs * 1.4 + more,
       // Clipped to the bar it labels (centred, so a wider name would spill out of both sides).
       text: clipToWidth(line.text, line.size, barW - 4, line.bold),
       fontSize: line.size,
@@ -277,6 +285,8 @@ function captionBelow(
   numbers = "",
 ): SceneNode {
   const { cfg, style, fs, barW, slotW } = d;
+  // One row is kept under the block for it.
+  text = onOneLine(text);
   const boxW = barW + slotW * 0.09;
   const room = Math.min(boxW, cfg.width);
   // Up to a quarter smaller where that shows it whole, as a stage's name.
@@ -312,7 +322,11 @@ function remainderLabels(
   words: { caption: string; value: string; numbers: string },
 ): SceneNode[] {
   const { cfg, style, fs, barW } = d;
-  const { caption } = words;
+  const caption = onOneLine(words.caption);
+  // The block's own two rows hold the caption's breaks only where it has the height for them.
+  const extra = extraLinesHeight(lineCount(words.caption), fs * 0.9);
+  const captionTall = seg.h >= fs * 2.9 + extra * 2 ? words.caption : caption;
+  const more = extraLinesHeight(lineCount(captionTall), fs * 0.9);
   // Set smaller before anything goes, and then the share goes: a number cut in half is no number.
   const sizeOf = (text: string) => sizeForAll([text], barW - 4, fs * 0.9, MIN_LABEL_FS, false);
   const fits = (text: string) => textWidth(text, sizeOf(text)) <= barW - 4;
@@ -331,15 +345,15 @@ function remainderLabels(
   if (!clearOfTitle) return []; // nothing: the block is inside the title's band
   if (segH >= fs * 2.9 && !fitsOneLine && holds) {
     // Tall enough for two lines: caption over numbers, inside.
-    const captionFs = captionSize(caption, barW - 4, fs * 0.9);
+    const captionFs = captionSize(captionTall, barW - 4, fs * 0.9);
     return [
       {
         kind: "text",
         x: x + 2,
-        y: segY + segH / 2 - fs * 1.35,
+        y: segY + segH / 2 - fs * 1.35 - more,
         w: barW - 4,
-        h: fs * 1.4,
-        text: clipToWidth(caption, captionFs, barW - 4),
+        h: fs * 1.4 + more,
+        text: clipToWidth(captionTall, captionFs, barW - 4),
         fontSize: captionFs,
         color: ink,
         align: "center",

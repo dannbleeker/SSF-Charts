@@ -12,7 +12,7 @@
  */
 import { lazy } from "./lazy";
 import { loadZipWriter } from "./zip-text";
-import { arrowheadBox, annularSectorPoints, dashKind, symbolPreset } from "../core/geometry";
+import { arrowheadBox, annularSectorPoints, dashKind, segmentShape, symbolPreset } from "../core/geometry";
 import type { Scene } from "../core/scene";
 import { sceneFingerprint } from "../core/scene-diff";
 import { IN, hexOr, makeAddNode } from "../../skill/scripts/pptx-paint.mjs";
@@ -81,7 +81,7 @@ export async function buildDeckBase64(
   pres.layout = "WIDE";
   // pptxgenjs stamps its own name as title, subject, author and company; a deck written here is ours.
   Object.assign(pres, { title: "SSF Charts", subject: "", author: "SSF Charts", company: "SSF Charts" });
-  const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
+  const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape });
 
   const dressing: SlideDressing[] = [];
   for (const item of items) {

@@ -24,6 +24,7 @@ export {
   SYMBOL_PRESET,
   symbolPreset,
   dashKind,
+  segmentShape,
 } from "./core/geometry";
 // The OOXML post-processor. pptxgenjs can write neither a real shape group nor
 // a tag part, so the headless renderer (skill/scripts/render-pptx.mjs) runs its

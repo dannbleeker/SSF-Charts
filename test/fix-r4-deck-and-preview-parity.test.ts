@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { annularSectorPoints, arrowheadBox, dashKind, symbolPreset } from "../src/core/geometry";
+import { annularSectorPoints, arrowheadBox, dashKind, symbolPreset, segmentShape } from "../src/core/geometry";
 import type { Scene, TextNode } from "../src/core/scene";
 import type { ChartConfig, ChartKind } from "../src/core/types";
 import { sceneToSvg } from "../src/render/svg";
@@ -417,7 +417,7 @@ describe("r2-65 — a full-turn ring is two circles, not an outline with a seam"
       addShape: (type: string, opts: Record<string, unknown>) => void shapes.push({ type, opts }),
       addText: () => undefined,
     };
-    makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox })(slide, node, 0, 0);
+    makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape })(slide, node, 0, 0);
     return shapes;
   }
   const wedge = (startAngle: number, endAngle: number) => ({

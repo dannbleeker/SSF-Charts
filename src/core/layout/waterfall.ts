@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, cutLabel, textWidth, type SceneNode, inkLines } from "../scene";
+import { contrastInk, cutLabel, extraLinesHeight, lineCount, textWidth, type SceneNode, inkLines } from "../scene";
 import { tightBox } from "../collide";
 import { authoredDecimals, resolveFormat, labelNumber, segmentLabel, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll, settle, settledSum } from "../agg";
@@ -294,49 +294,89 @@ function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number):
   const tw = textWidth(label, labelFs);
   if (z <= p || z >= p + len || Math.abs(z - (p + len / 2)) >= (H ? tw / 2 + 1 : labelFs * 0.5)) return r;
   const [q0, q1] = z - p >= p + len - z ? [p, z] : [z, p + len];
-  if (q1 - q0 < (H ? tw + 6 : labelFs * 1.25)) return r;
+  if (q1 - q0 < (H ? tw + 6 : labelFs * (0.25 + inkLines(label)))) return r;
   return H ? { ...r, x: q0, w: q1 - q0 } : { ...r, y: q0, h: q1 - q0 };
+}
+
+/** Whether a label of `label`'s lines, set at `f`, stays inside the bar `r`. */
+function fitsInBar(d: WaterfallDraw, r: Rect, label: string, bold: boolean, f: number): boolean {
+  const wide = textWidth(label, f, bold);
+  // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
+  return d.H
+    ? r.w >= wide + 2 && (inkLines(label) === 1 || r.h >= f * inkLines(label))
+    : r.h >= f * (0.25 + inkLines(label)) && wide <= r.w;
+}
+
+/** The largest size from `from` down to the smallest legible one at which the label stays inside its bar, or 0. */
+function inBarFs(d: WaterfallDraw, r: Rect, label: string, bold: boolean, from: number): number {
+  for (let f = from; f >= MIN_LABEL_FS; f -= 0.5) if (fitsInBar(d, r, label, bold, f)) return f;
+  return 0;
+}
+
+/** The size at which a stacked segment's number is no wider than its bar, where it then fits; 0 where it does not. */
+function narrowedFs(d: WaterfallDraw, r: Rect, label: string, from: number): number {
+  let f = from;
+  if (!d.H) while (f > MIN_LABEL_FS && textWidth(label, f) > r.w) f -= 0.5;
+  return fitsInBar(d, r, label, false, f) ? f : 0;
+}
+
+/** Where a label that does not fit inside its bar goes: beside it (sideways) or above it (upright), and at what size. */
+function outsideLabel(d: WaterfallDraw, c: number, r: Rect, [label, bold]: [string, boolean]) {
+  const { H, slotLen, labelFs } = d;
+  // Sideways, a label that cannot sit inside its bar sits beside it in the room the row has left.
+  const side = H ? sideLabelFit(d, c, r, [label, bold], labelFs) : null;
+  // Upright, the box is centred on the bar and capped at the slot, so adjacent boxes ABUT instead of overlapping.
+  const boxW = side ? side.w : H ? r.w + 12 : Math.min(r.w + 12, slotLen);
+  // Beside its bar a label of two lines has that many lines of its row.
+  // A row with no room for all the lines carries no label (one line keeps the size it had).
+  const rowFs = bandFontSize(labelFs, slotLen, 0.5 + inkLines(label)) || (inkLines(label) === 1 ? labelFs : 0);
+  // A label above a bar that reaches the top of the plot has only the chart's edge there: fitted to the band the bar
+  // leaves, and dropped where that cannot carry a readable number.
+  const fs = H ? Math.min(side?.fs ?? labelFs, rowFs) : aboveMarkFontSize(labelFs, r.y, d.top, 0.45 + inkLines(label));
+  // Left out, not cut, where even the smallest legible size does not fit the box.
+  const shown = fs > 0 && (H || textWidth(label, fs, bold) <= Math.max(1, boxW - 2));
+  return { fs: shown ? fs : 0, side, boxW };
 }
 
 /**
  * The value label of one segment, or null where it is left out: inside its bar where it
- * fits, otherwise beside it (sideways) or above it (upright).
+ * fits, otherwise beside it (sideways) or above it (upright). Where inside is the larger
+ * of the two, or the only one, the label is made smaller to fit the bar.
  */
 function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rect, fill: string): SceneNode | null {
-  const { style, H, stacked, centers, slotLen } = d;
+  const { style, H, stacked, centers } = d;
   const { text: label, number } = d.labelFor(b.isTotal, c, seg.value, seg.series);
-  if (!label) return null; // an empty `labelContent` list prints nothing
-  const wide = (f: number) => textWidth(label, f, b.isTotal);
-  // A segment of a stacked bar has nowhere but its own place for its number, so that one is made smaller to fit the bar.
+  // An empty `labelContent` list prints nothing. `labelFs` is 0 when the row is too thin for a legible label, which
+  // keeps a zero-size font (rejected by OOXML) out.
+  if (!label || !(d.labelFs > 0)) return null;
   let labelFs = d.labelFs;
-  if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r0.w) labelFs -= 0.5;
-  // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
-  const fits = H
-    ? r0.w >= wide(labelFs) + 2 && r0.h >= labelFs * (inkLines(label) - 1)
-    : r0.h >= labelFs * (0.25 + inkLines(label)) && wide(labelFs) <= r0.w;
+  let fits = fitsInBar(d, r0, label, b.isTotal, labelFs);
+  // A segment of a stacked bar has nowhere but its own place for its number. It is made smaller for the bar's width
+  // alone: one too low for its number is left without, rather than given a smaller one than its neighbours.
+  const segment = stacked && !b.isTotal;
+  const out = fits || segment ? null : outsideLabel(d, c, r0, [label, b.isTotal]);
+  if (!fits) {
+    const within = segment ? narrowedFs(d, r0, label, labelFs) : inBarFs(d, r0, label, b.isTotal, labelFs);
+    // A bar that stands in the title's band has no room for it there either.
+    const underTitle = H || r0.y + r0.h / 2 - within * 0.6 >= d.top;
+    if (within > (out?.fs ?? 0) && underTitle) [labelFs, fits] = [within, true];
+    else if (!out?.fs) return null;
+  }
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
-  // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
-  if (!((fits || !stacked || b.isTotal) && labelFs > 0)) return null;
-  // Sideways, a label that cannot sit inside its bar sits beside it in the room the row has left.
-  const side = H && !fits ? sideLabelFit(d, c, r, [label, b.isTotal], labelFs) : null;
-  // Upright, the box is centred on the bar and capped at the slot, so adjacent boxes ABUT instead of overlapping.
-  const boxW = side ? side.w : H ? r.w + 12 : Math.min(r.w + 12, slotLen);
-  // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
-  // is only the chart's edge: fitted to the band the bar leaves, and dropped where that cannot carry a readable number.
-  // Beside its bar a label of two lines has that many lines of its row.
-  const sideFs = Math.min(side?.fs ?? labelFs, bandFontSize(labelFs, slotLen, 0.5 + inkLines(label)) || labelFs);
-  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, d.top, 1.45);
-  // Left out, not cut, where even the smallest legible size does not fit the box.
-  if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
+  const side = fits ? null : out!.side;
+  const boxW = fits ? (H ? r.w + 12 : Math.min(r.w + 12, d.slotLen)) : out!.boxW;
+  const fs = fits ? labelFs : out!.fs;
   return {
     kind: "text",
     x: side ? side.x : H ? r.x - 6 : centers[c] - boxW / 2,
-    y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
+    // Above a bar the further lines of a label stand above the first, not through the bar.
+    y: fits || H ? r.y + r.h / 2 - fs * 0.75 : r.y - fs * 1.45 - extraLinesHeight(lineCount(label), fs),
     w: boxW,
-    h: outsideFs * 1.5,
-    text: cutLabel(label, number, outsideFs, b.isTotal, Math.max(1, boxW - 2)),
+    // Above a bar the box grows upwards by the further lines with it, so the last line stays just over the bar.
+    h: fs * 1.5 + (fits || H ? 0 : extraLinesHeight(lineCount(label), fs)),
+    text: cutLabel(label, number, fs, b.isTotal, Math.max(1, boxW - 2)),
     number,
-    fontSize: outsideFs,
+    fontSize: fs,
     color: fits ? contrastInk(fill, style.background) : style.text,
     bold: b.isTotal,
     align: side ? (side.left ? "right" : "left") : "center",

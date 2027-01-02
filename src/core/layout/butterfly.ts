@@ -1,5 +1,15 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
-import { contrastInk, cutLabel, textWidth, type SceneNode, maxLineInk, inkLines } from "../scene";
+import {
+  contrastInk,
+  cutLabel,
+  textWidth,
+  type SceneNode,
+  maxLineInk,
+  inkLines,
+  extraLinesHeight,
+  lineCount,
+  maxLineCount,
+} from "../scene";
 import { clipToWidth } from "../elements";
 import {
   authoredDecimals,
@@ -157,7 +167,9 @@ function butterflyFrame(
     stacked && decor.seriesLabels && cfg.height - titleH - fs * 1.6 * legendRows - 6 - footH >= MIN_PLOT_SIDE;
   // The classic two-series butterfly reserves one row for its two headers; a
   // stacked one reserves the rows it will draw, or none when it draws no legend.
-  const headerH = stacked ? (legendFits ? fs * 1.6 * Math.max(1, legendRows) : 0) : decor.seriesLabels ? fs * 1.6 : 0;
+  // A header of two lines has a band of two.
+  const headers = fs * 1.6 + extraLinesHeight(maxLineCount(cfg.data.series.slice(0, 2).map((s) => s.name)), fs);
+  const headerH = stacked ? (legendFits ? fs * 1.6 * Math.max(1, legendRows) : 0) : decor.seriesLabels ? headers : 0;
   /**
    * A value axis reserves a strip at the bottom for tick labels on both flanks, only when the frame can pay for it:
    * `fitPlot` grows a floored plot back UP from the bottom edge, so on a frame too short for its chrome the ticks
@@ -209,7 +221,7 @@ function headerNodes(
     const name = entry?.s.name ?? "";
     // The footnote is subtracted as the plot subtracts it: it is drawn at the foot whether or not room was reserved.
     const band = Math.max(0, Math.min(headerH, cfg.height - titleH - footnoteH(cfg, style, decor)));
-    let hf = bandFontSize(fs, band, 1.6);
+    let hf = bandFontSize(fs, band, 1.6 + extraLinesHeight(lineCount(name), 1));
     if (!hf) return;
     while (hf > MIN_LABEL_FS && textWidth(name, hf, true) > half - 2) hf = Math.max(MIN_LABEL_FS, hf - 0.5);
     if (textWidth(name, hf, true) > half - 2) return;

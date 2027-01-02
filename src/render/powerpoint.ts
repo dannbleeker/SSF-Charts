@@ -127,7 +127,7 @@ export { DEMO_SHAPE_BUDGET, wantsAutoPicture, insertDemoDeck } from "./demo-deck
 export type { DemoResult, DemoReport, DemoItem, DemoRunOptions } from "./demo-deck";
 export { mintBindingId } from "./tag-binding";
 export { moveShapeBy, resizeShapeBy, readChartShapes } from "./chart-shapes";
-export { anchorIsPicture, pictureSizeOf } from "./parts-list-kept";
+export { anchorIsPicture } from "./parts-list-kept";
 export { chartPiecesLeft } from "./pieces-left";
 export type { ChartReading } from "./chart-shapes";
 export { nameMatchIsACandidate } from "./settle";
@@ -194,6 +194,7 @@ export type { GroupMembers } from "./group-members";
 export { rawRead } from "./shape-evidence";
 export type { SeenOnTheSlide, RawShape, HostEvidence } from "./shape-evidence";
 export { keepResizedSize } from "./in-place";
+export { atSlideSize, type OnSlideSize } from "./size-on-slide";
 export { applyNodeInPlace } from "./shape-draw";
 export {
   readDeckStyle,

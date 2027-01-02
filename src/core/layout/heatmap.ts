@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { contrastInk, textWidth, type SceneNode, maxLineInk } from "../scene";
+import { contrastInk, textWidth, type SceneNode, maxLineInk, extraLinesHeight, maxLineCount } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, isoWeekday, categoryDays, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill, flatOver } from "../color";
@@ -178,7 +178,7 @@ function heatGrid(
   const opts = cfg.heatmap ?? {};
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const headerH = decor.categoryAxis !== false ? fs * 1.5 : 2;
+  const headerH = decor.categoryAxis !== false ? fs * 1.5 + extraLinesHeight(maxLineCount(cfg.data.categories), fs) : 2;
   const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, maxOf(data.series.map((s) => textWidth(s.name, fs)))) + 8);
   const legendH = fs * 3;
   const totalFs = fs * 0.95;
@@ -224,7 +224,7 @@ function columnHeaderNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid):
   const wide = widest > cw - 2 && widest > 0 ? fs * ((cw - 2) / widest) : fs;
   // Anchored to the plot, not the title: `fitPlot` can push the plot above `titleH`, and a header moves with its column.
   const headerBand = Math.max(0, Math.min(headerH, plot.y - titleH));
-  const headerFs = bandFontSize(wide, headerBand, 1.5);
+  const headerFs = bandFontSize(wide, headerBand, 1.5 + extraLinesHeight(maxLineCount(cfg.data.categories), 1));
   if (headerFs < MIN_LABEL_FS) return [];
   return cfg.data.categories.map((cat, c): SceneNode => ({
     kind: "text",

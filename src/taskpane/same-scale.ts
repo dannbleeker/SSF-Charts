@@ -12,6 +12,7 @@ import { buildStoredScene, isBuildable } from "../render/scene-limit";
 import {
   isStopped,
   isStopRequested,
+  untilStopped,
   mayNotMatchOf,
   untouchedOf,
   listChartsInDeck,
@@ -23,6 +24,8 @@ import {
   type EditTarget,
   type InsertOptions,
   type UpdatedTargets,
+  atSlideSize,
+  type OnSlideSize,
 } from "../render/powerpoint";
 import { chartPicture, rescueStands } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
@@ -609,7 +612,29 @@ async function prepareSameScale(
 interface RedrawOutcome {
   applied: UpdatedTargets;
   pictures: Awaited<ReturnType<typeof chartPicture>>[];
+  /** Each chart's size as it was drawn before this run, in the order asked. */
+  drawn: ReturnType<typeof drawnSize>[];
   fails: ReturnType<typeof collectRedrawFailures>;
+}
+
+/**
+ * A picture has no shapes for the redraw to take a hand resize off, so it is read here: a picture chart keeps its size on
+ * the slide as well as the shared scale. Asked of what will be drawn (`chartPicture` also makes a picture of a chart too
+ * dense for shapes), and rasterised again at the size found. Answers the sizes, by the chart's place in the run.
+ */
+async function keepPictureSizes(rescaled: Rescaled, pictures: RedrawOutcome["pictures"]) {
+  const sizes: (OnSlideSize["size"] | undefined)[] = [];
+  for (const [k, c] of rescaled.entries()) {
+    // A Stop ends the reads at once, also on one the host does not answer; the redraws below take none of them.
+    if (isStopRequested()) break;
+    const sized = pictures[k].png ? await untilStopped(atSlideSize(c.cfg, c.target), null) : null;
+    if (!sized?.size) continue;
+    c.cfg = sized.cfg;
+    c.scene = buildStoredScene(sized.cfg);
+    pictures[k] = await chartPicture(c.cfg, c.scene);
+    sizes[k] = sized.size;
+  }
+  return sizes;
 }
 
 /**
@@ -620,6 +645,8 @@ async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
   // Rasterise every image-mode chart before any redraw starts: awaiting a canvas inside a request context is slow
   // and unsafe.
   const pictures = await Promise.all(rescaled.map((c) => chartPicture(c.cfg, c.scene)));
+  const drawn = rescaled.map((c) => drawnSize(c.cfg));
+  const sizes = await keepPictureSizes(rescaled, pictures);
   const fails = collectRedrawFailures();
   const applied = await updateOneByOne(
     rescaled.map((c, i) => ({
@@ -629,7 +656,10 @@ async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
     })),
     fails.onFailed,
   );
-  return { applied, pictures, fails };
+  applied.perItem.forEach((to, k) => {
+    if (to && sizes[k]) to.size ??= sizes[k];
+  });
+  return { applied, pictures, drawn, fails };
 }
 
 /** The note for a run in which PowerPoint would not redraw some charts: which, what they left, and what was never reached. */
@@ -805,7 +835,7 @@ export async function doSameScale(scope: "deck" | "selection" = "deck", selectio
   const { applied, fails } = outcome;
   // Before any of the early returns below: the pane's chart may have been redrawn under a new id whichever way this
   // ends.
-  const paneLost = followRescale(rescaled, applied);
+  const paneLost = followRescale(rescaled, applied, outcome.drawn);
   // What the run left on the slides: the old shapes of a chart it replaced without being able to list them.
   const leftOver = shapesLeftIn(applied);
   // Charts the host silently declined to resolve at all: `updateChartsInSlides` drops those without calling
@@ -863,6 +893,7 @@ export async function doSameScale(scope: "deck" | "selection" = "deck", selectio
 function followRescale(
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"] }[],
   applied: UpdatedTargets,
+  drawn: RedrawOutcome["drawn"],
 ): EditTarget["lost"] | undefined {
   // Every chart the run redrew, the pane's or not: its undo entries follow it, or lose it when it is spent. The pane's own is
   // let go of below, which answers why.
@@ -870,7 +901,7 @@ function followRescale(
     const to = applied.perItem[k];
     if (to && !to.lost) {
       const size = drawnSize(c.cfg);
-      followTarget(c.target, to, { ...size, scale: c.was }, { ...size, scale: c.cfg.scale });
+      followTarget(c.target, to, { ...drawn[k], scale: c.was }, { ...size, scale: c.cfg.scale });
     } else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
@@ -904,6 +935,6 @@ function followRescale(
   // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
   // (`adoptKeptSize` draws too.) The slide's own size stands for the pane's at the start: a different one was typed
   // and not pushed, and "only the scale is taken over" promises it survives.
-  if (back.size) adoptKeptSize(back, drawnSize(rescaled[i].cfg));
+  if (back.size) adoptKeptSize(back, drawn[i]);
   else drawPreview();
 }

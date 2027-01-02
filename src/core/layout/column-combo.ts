@@ -3,9 +3,9 @@
  * `column.ts`, which still exports `layoutCombo`; the base, the secondary axis and the overlay live in `combo-base.ts`,
  * `combo-axis.ts` and `combo-overlay.ts`.
  */
-import type { RectNode, Scene, SceneNode, TextNode } from "../scene";
+import { extraLinesHeight, type RectNode, type Scene, type SceneNode, type TextNode } from "../scene";
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
-import { comboBaseLayout, comboPlan } from "./combo-base";
+import { comboBaseLayout, comboPlan, type ComboPlan } from "./combo-base";
 import { differenceArrowEnd, endBaselineAtStrip, secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
 import {
@@ -21,7 +21,7 @@ import { lineBox } from "./step-off";
 import { standingTexts, tightBox, type Box } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
-import { drawsLogAxis, onLogAxis } from "./frame";
+import { drawsLogAxis, onLogAxis, pointLabelLines, printedSeriesName } from "./frame";
 import type { LayoutResult } from "./column";
 import { pushAll } from "../agg";
 
@@ -109,7 +109,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   if (!baseMap && !secondary && !independent) return result;
   // Where the axis could not be stretched (a set maximum, a waterfall's own top, powers of ten), the plot gives up the
   // room, as a line chart's does.
-  const short = !again && linesShareScale ? roomShortOverLine(plan.lineTop, style, decor, anchors) : 0;
+  const short = !again && linesShareScale ? roomShortOverLine(plan, cfg.data.categories, style, decor, anchors) : 0;
   if (short > 0) return layoutCombo(asked, style, { ...decor, headroom: (decor.headroom ?? 0) + short }, true);
 
   /** Value → coordinate along the value axis (x when horizontal, y when not). */
@@ -243,7 +243,8 @@ function placeColumnThenLineNumbers(nodes: SceneNode[], H: boolean, plot: Box, s
 
 /** How far the number over the highest line point would stick out of the canvas: it stands 1.65 em over its point. */
 function roomShortOverLine(
-  lineTop: number | undefined,
+  { lineTop, lines }: ComboPlan,
+  categories: readonly string[],
   style: ChartStyle,
   decor: Decorations,
   anchors: LayoutResult["anchors"],
@@ -251,7 +252,9 @@ function roomShortOverLine(
   if (!decor.segmentLabels || lineTop === undefined || !anchors.valueToY) return 0;
   const point = anchors.valueToY(lineTop);
   // A point above the plot is off a maximum set too low, which no room over the plot mends.
-  return point < anchors.plot.y - 0.5 ? 0 : style.fontSize * 1.65 - point;
+  const names = lines.map(printedSeriesName);
+  const over = style.fontSize * 1.65 + extraLinesHeight(pointLabelLines(decor, names, categories), style.fontSize);
+  return point < anchors.plot.y - 0.5 ? 0 : over - point;
 }
 
 /** Whether a number stands across a column's top, half on the fill and half off it, where one ink cannot serve both well. */

@@ -244,7 +244,8 @@ async function wireInsert() {
     loadBtn.disabled = false;
     const guard = createGuard(insertBtn);
     // Not through `guard()`: this button must stay live WHILE a guarded action runs, the one state `guard()` disables
-    // things in. It queues no host work: it sets a flag the render loops read at their next batch boundary. Its
+    // things in. It queues no host work: it sets a flag the render loops read at their next batch boundary (and ends the
+    // wait on a silent host after a short grace). Its
     // "Stopping…" feedback lives with the strip (`onStopRequested`).
     onStopRequested(requestStop);
     insertBtn.addEventListener(

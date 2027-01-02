@@ -54,7 +54,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    `1,234`), and so do a column of numbers (also with a unit or currency beside
    them: `3,5 kg`, `4,5 m²`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A first line is read as one heading over such a column when its commas stand inside brackets
-   (`Cost (DKK, excl. VAT)`) or it ends on a unit or currency after the last comma and a space (`Sales, USD`, `Omsætning, mio. kr.`);
+   (`Cost (DKK, excl. VAT)`) or it ends on a unit or currency after the last comma and a space (`Sales, USD`, `Omsætning, mio. kr.`, `Andel, pct.`,
+   `Sales, DKKm`, `Sales, tDKK`, `Stock, Units`, `Time, Hours`, `Emissions, t CO2e`);
    `Month, Sales` over the same lines is two columns. A tab-separated paste is never reinterpreted.
    A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
    no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).
@@ -178,7 +179,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    redrawn at the size in the pane's settings, and so is one whose stacking order
    inside the chart's group you changed (Bring to Front on a single bar or label).
    A chart that stands on the slide as a picture keeps the size you gave it too,
-   when an update draws a new picture and when you explode it.
+   when an update draws a new picture and when you explode it. Same scale and
+   "Insert as picture" keep it as well.
    A chart an earlier version laid out another way keeps your size when it has a title, which is what the size is read from.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
@@ -1604,7 +1606,8 @@ The chart has the data from when you pressed Insert. If you change the chart in 
 
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
-button reads *Stopping…* and the note says it is stopping until it does. What that safe point is depends on the
+button reads *Stopping…* and the note says it is stopping until it does. If PowerPoint says nothing about that batch for
+about ten seconds, the pane stops waiting for it. What that safe point is depends on the
 operation:
 
 - **Inserting a deck** stops between slides. Every slide already finished is

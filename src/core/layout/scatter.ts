@@ -269,7 +269,8 @@ function quadrantNodes(
     // the four zones. The width has no floor, because a floor that raised it would put ink past the zone's edge.
     const room = z.w - 8;
     // And in height: a crossing near an end of an axis leaves a sliver, whose name would stand on the axis' numbers.
-    let qf = Math.min(fs * 0.9, (z.h - 2) / 1.2);
+    const lines = lineCount(label ?? "");
+    let qf = Math.min(fs * 0.9, (z.h - 2) / (1.2 + extraLinesHeight(lines, 1)));
     if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf = Math.max(MIN_LABEL_FS, qf - 0.5);
     if (label && qf >= Math.min(MIN_LABEL_FS, fs * 0.9) && textWidth(label, qf, true) <= room) {
       out.push({
@@ -277,7 +278,7 @@ function quadrantNodes(
         x: z.x + 4,
         y: z.y + 2,
         w: room,
-        h: (fs * 1.3 * qf) / (fs * 0.9),
+        h: lines > 1 ? qf * 1.2 + extraLinesHeight(lines, qf) : (fs * 1.3 * qf) / (fs * 0.9),
         text: label,
         fontSize: qf,
         bold: true,

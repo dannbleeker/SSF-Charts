@@ -3,7 +3,7 @@
  * spread with them.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
-import { textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
+import { extraLinesHeight, lineCount, textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { type Box, MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
 import { footnoteH, nameGutter, titleInkBottom } from "./frame";
@@ -22,8 +22,8 @@ import { maxOf, minOf, pushAll } from "../agg";
  * a name just under its point lands in the next row's numbers however small it is. The boundary between two rows is the
  * clear air, and that is a position, not a size.
  */
-export function horizontalNameY(pointY: number, fs: number, canvasH: number, rowPitch = 0): number {
-  const boxH = fs * 1.4;
+export function horizontalNameY(pointY: number, fs: number, canvasH: number, rowPitch = 0, more = 0): number {
+  const boxH = fs * 1.4 + more;
   // Half a row down lands on the boundary between rows; with no pitch, `fs * 0.9` below the point.
   const below = pointY + (rowPitch > 0 ? rowPitch / 2 - boxH / 2 : fs * 0.9);
   if (below >= 0 && below + boxH <= canvasH) return below;
@@ -38,9 +38,9 @@ export function horizontalNameY(pointY: number, fs: number, canvasH: number, row
  * Above it by preference, below when above does not fit (as `horizontalNameY` flips). Null when neither fits, since a clamp
  * would land it on the title, and a name that reads as part of the title names nothing.
  */
-export function uprightNameY(pointY: number, fs: number, canvasH: number, titleInk = 0): number | null {
-  const boxH = fs * 1.4;
-  const above = pointY - fs * 1.6;
+export function uprightNameY(pointY: number, fs: number, canvasH: number, titleInk = 0, more = 0): number | null {
+  const boxH = fs * 1.4 + more;
+  const above = pointY - fs * 1.6 - more;
   // Clear of the title's ink, not merely of the canvas.
   if (above >= titleInk) return above;
   // Below the point, never higher than the title's ink: a point near the top of a squeezed plot is itself inside the title's band.
@@ -100,11 +100,12 @@ export function uprightNameSlot(
   x0: number,
   x1: number,
   limits: { top: number; bottom: number },
+  lines = 1,
 ): number | null {
   // The name's node is `fs * 1.4` tall with its text centred in it, so its centre is a fixed distance from its top at any
   // text size; the painted height is smaller when the name was shrunk.
-  const toCentre = fs * 0.7;
-  const painted = Math.min(fs * 1.4, lf * 1.25);
+  const toCentre = fs * 0.7 + extraLinesHeight(lines, fs) / 2;
+  const painted = Math.min(fs * 1.4, lf * 1.25) + extraLinesHeight(lines, lf);
   for (const ticksBlock of [true, false]) {
     const c = nearestClearCentre(
       naturalY + toCentre,
@@ -171,6 +172,7 @@ export function ownNamePlacer(nodes: SceneNode[], cfg: ChartConfig, style: Chart
           lx,
           x1,
           limits,
+          lineCount(name),
         );
         if (y != null) return { y, f };
       }

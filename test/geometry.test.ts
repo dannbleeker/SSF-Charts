@@ -12,6 +12,7 @@ import {
   SYMBOL_PRESET,
   type MarkerSymbol,
   type SymbolShape,
+  segmentShape,
 } from "../src/core/geometry";
 import { sceneToSvg } from "../src/render/svg";
 import { makeAddNode } from "../skill/scripts/pptx-paint.mjs";
@@ -428,7 +429,7 @@ describe("dash — the sinks agree on WHETHER a line is dashed", () => {
 
   const pptxDashed = (dash: unknown): boolean => {
     const rec: { type: string; opts: Record<string, unknown> }[] = [];
-    const add = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
+    const add = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape });
     add(
       {
         addShape: (type: string, opts: Record<string, unknown>) => rec.push({ type, opts }),

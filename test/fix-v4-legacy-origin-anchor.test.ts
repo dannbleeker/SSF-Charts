@@ -587,7 +587,9 @@ describe("sceneInkOffset", () => {
         ],
       }),
     ).toEqual({ x: 9, y: 12 });
-    expect(at({ kind: "line", x1: 80, y1: 10, x2: 20, y2: 70, stroke: "#000" })).toEqual({ x: 20, y: 10 });
+    // A sloped solid line is a turned bar, framed unturned: as long as the line, about its middle.
+    const line = at({ kind: "line", x1: 80, y1: 10, x2: 20, y2: 70, stroke: "#000" })!;
+    expect([line.x, line.y]).toEqual([50 - Math.hypot(60, 60) / 2, 40 - 0.5]);
     const tip = arrowheadBox(40, 50, 6, 30);
     expect(at({ kind: "arrowhead", x: 40, y: 50, angle: 30, size: 6, fill: "#000" })).toEqual({
       x: tip.left,
@@ -958,5 +960,35 @@ describe("a titled chart is not always at offset zero", () => {
     await updateChartInSlide(buildChart(next), await targetOf(), { tagData: JSON.stringify(next) });
     expect(mended()).toHaveLength(1);
     expect(wrongShapes(slide, buildChart(next))).toEqual([]);
+  });
+});
+
+describe("a chart with sloped lines that a deck file holds", () => {
+  it("is framed where sceneInkOffset says, so a title deleted by hand does not move it", async () => {
+    const cfg: ChartConfig = {
+      kind: "line",
+      width: 200,
+      height: 400,
+      decorations: { slope: true },
+      data: {
+        categories: ["a", "b"],
+        series: [
+          { name: "N", values: [10, 90] },
+          { name: "S", values: [50, 20] },
+        ],
+      },
+    };
+    const { base64 } = await buildDeckBase64([{ scene: buildChart(cfg), configJson: JSON.stringify(cfg) }]);
+    const zip = await JSZip.loadAsync(base64, { base64: true });
+    const tags = await Promise.all(
+      Object.keys(zip.files)
+        .filter((f) => /^ppt\/tags\/.*\.xml$/.test(f))
+        .map((f) => zip.file(f)!.async("string")),
+    );
+    const origin = /POWERCHART_ORIGIN" val="([^"]*)"/.exec(tags.join(""))![1];
+    const [left, top, anchorLeft, anchorTop] = JSON.parse(origin) as number[];
+    const off = sceneInkOffset(buildChart(cfg))!;
+    expect(anchorLeft - left).toBeCloseTo(off.x, 1);
+    expect(anchorTop - top).toBeCloseTo(off.y, 1);
   });
 });
