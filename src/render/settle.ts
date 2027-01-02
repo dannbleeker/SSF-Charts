@@ -6,7 +6,7 @@ import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
 import { loadedValue } from "./office-proxy-read";
 import { NOT_COMPLETE_NAME } from "../core/reconcile";
-import { supports } from "./host-support";
+import { canRotate, supports } from "./host-support";
 import { ppRun } from "./host-run";
 import {
   CHART_DRAW_TAG,
@@ -205,7 +205,7 @@ export type ChartBox = {
 
 /** The box a chart drawn at `frame` leaves on the slide: the frame and size, plus the ink box and near corner where the scene has them. */
 export function drawnChartBox(frame: { left: number; top: number }, scene: Scene): ChartBox {
-  const off = sceneInkOffset(scene);
+  const off = sceneInkOffset(scene, canRotate());
   const ext = sceneDrawnExtent(scene);
   const box: ChartBox = { left: frame.left, top: frame.top, width: scene.width, height: scene.height };
   if (off) box.edge = { left: frame.left + off.x, top: frame.top + off.y };

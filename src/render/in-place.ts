@@ -380,7 +380,7 @@ function measureUnvouched(
   const scale = begun ? undefined : (liveScaleOfScene(prev, live, true) ?? titleScaleOfScene(prev, live) ?? undefined);
   // The corner of what is still in the group: a title deleted by hand no longer holds it open.
   const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || drawnFor.has(n.name)) };
-  const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];
+  const [was, is] = [sceneInkOffset(prev, canRotate()), sceneInkOffset(there, canRotate())];
   // Only where the group began as this scene does: a part an earlier build never drew is not one that was deleted.
   const began = (at: number, corner: number) => Math.abs(at - corner) < 0.5;
   if (
@@ -565,7 +565,7 @@ async function writeInPlaceAndReport(
       ? plan.parts.some((p) => p.includes("box"))
       : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
   // The corner of the tagged shape in each scene: of all of them for a group, of node 0 otherwise.
-  const corner = (s: Scene) => sceneInkOffset(anchor ? s : { ...s, nodes: s.nodes.slice(0, 1) });
+  const corner = (s: Scene) => sceneInkOffset(anchor ? s : { ...s, nodes: s.nodes.slice(0, 1) }, canRotate());
   const [from, to] = [corner(prev), corner(it.scene)];
   // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
   // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
