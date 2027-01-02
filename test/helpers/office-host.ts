@@ -765,6 +765,11 @@ export const faults = {
    */
   stallNextDrawBatch: false,
   /**
+   * The next sync that carries queued shapes RUNS and is never answered, once: its shapes are on the slide, as a real host
+   * leaves them when only its answer is lost. `stallNextDrawBatch` lands them when it answers, late.
+   */
+  landsUnansweredNextDrawBatch: false,
+  /**
    * The next sync that carries a shape DELETE stalls, once: it settles late, as a `stallSyncOn` sync does, so a short
    * `_setBatchTimeoutForTest` gives up on it. A redraw draws first and deletes the old chart last, in a sync of its own, so this is
    * the stall that costs the old chart its delete (name it by what the sync carries, not by its number: how many syncs a redraw
@@ -4635,6 +4640,14 @@ export function installHost(
         discard();
         await new Promise(() => {});
       }
+      if (faults.landsUnansweredNextDrawBatch && slides.some((s) => s.pending.length > 0)) {
+        faults.landsUnansweredNextDrawBatch = false;
+        trips.hungSyncs++;
+        // No `commit()`: what the sync asked to read was never said.
+        land();
+        advanceCommitted();
+        await new Promise(() => {});
+      }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
       const stallDelete = faults.stallNextDelete && deletesQueued > 0;
@@ -4782,6 +4795,7 @@ export function installHost(
   faults.slideIdNeverReadable = false;
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
+  faults.landsUnansweredNextDrawBatch = false;
   faults.stallNextDelete = false;
   faults.hostCrashesInDraw = false;
   faults.neverSettlesBatchOver = null;
