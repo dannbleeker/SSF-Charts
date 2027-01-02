@@ -181,6 +181,11 @@ export interface EditTarget extends UpdateLeft {
   /** The rest of the chart's shapes when it is ungrouped, read back from the parts tag (CHART_PARTS_TAG), so an in-place update deletes the whole chart. */
   partIds?: string[];
   /**
+   * The anchor was read and is no group. A shape's kind never changes under one id (grouping makes a new shape), so an update need
+   * not ask it for members: PowerPoint refuses the whole sync that asks a shape that is no group for its group.
+   */
+  anchorIsNoGroup?: true;
+  /**
    * The draw nonce the chart's anchor held when this target was read or written (`CHART_DRAW_TAG`): new for
    * every anchor, so it tells a shape that still is this chart's anchor from another chart that took the id
    * after the anchor was deleted (a paste, a Ctrl+D copy). `ownAnchors` requires the shape's own to equal it.

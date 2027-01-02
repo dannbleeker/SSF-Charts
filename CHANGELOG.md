@@ -15,6 +15,7 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Fewer refused round trips on an ungrouped or picture chart.** PowerPoint refuses a whole sync that asks a shape that is no group for its group, and the add-in could ask it of a picture or an ungrouped chart, then try again. It now reads the shape's kind first and does not ask. The stand-in PowerPoint used by the tests now refuses the same way.
 - **Backlog, a label with a line break** now has room for both lines: its box holds them, and a name, a bar's number or a label beside a ring is made smaller, or left out, where its row or bar cannot take two lines. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
 - **Backlog, a scatter or bubble trajectory** runs through the markers where overlap relief has moved them. The relief cap and the size key now use the same ticks and legend position as the rest of the chart. Test: `test/a-scatter-trail-and-its-size-key.test.ts`.
 - **Backlog, a chart made by the skill** carries the fingerprint of what was drawn, so its first edit in the pane changes only the shapes that differ instead of redrawing the chart. Test: `test/fix-v3-datasheet-and-fingerprint.test.ts`.

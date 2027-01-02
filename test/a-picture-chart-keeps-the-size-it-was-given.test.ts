@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
-import { hostSlideSize, installHost, makeSlide, type FakeShape, faults } from "./helpers/office-host";
+import { hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -19,7 +19,6 @@ afterEach(() => vi.unstubAllGlobals());
 async function chartOnASlide(render: ChartConfig["render"]) {
   const slides = [makeSlide("s1")];
   installHost(slides, [], slides[0]);
-  faults.refuseGroupOfNonGroup = true;
   hostSlideSize.cx = 12192000;
   hostSlideSize.cy = 6858000;
   await bootPane();
@@ -64,5 +63,14 @@ describe("a picture chart resized by hand", () => {
     resize(shapes.chart(), 360, 240);
     const again = await import("../src/taskpane/picture-size");
     expect(await again.atPictureSize(shapes.cfg, shapes.target)).toBeNull();
+  });
+});
+
+describe("the answer for a picture chart", () => {
+  it("says the shape is no group, so the next update does not ask PowerPoint for one", async () => {
+    const picture = await chartOnASlide("image");
+    expect(picture.target.anchorIsNoGroup).toBe(true);
+    const shapes = await chartOnASlide("shapes");
+    expect(shapes.target.anchorIsNoGroup).toBeUndefined();
   });
 });
