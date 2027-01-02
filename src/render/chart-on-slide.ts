@@ -32,6 +32,7 @@ export function sameConfigText(stored: string, wrote: string): boolean {
  * list is a tag that says what was drawn, not what is there) and when the host would not say.
  */
 export async function shapesOfGroupedChart(target: EditTarget): Promise<number | undefined> {
+  if (target.anchorIsNoGroup) return undefined;
   const reading = await readChartShapes(target.slideId, target.shapeId);
   return reading?.isGroup === true && reading.members ? reading.members.length : undefined;
 }

@@ -463,7 +463,7 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
   try {
     return await boundedRun(`removing the banner from slide ${slideIndex + 1}`, async (context) => {
       type Named = { name: string; delete(): void };
-      const proven = await proveSlide(context, slideIndex, proof, "items/name");
+      const proven = await proveSlide(context, slideIndex, proof, "items/name,items/type");
       if (!proven) return false;
       const shapes = proven as unknown as {
         items: (Named & { group?: { shapes: { items: Named[]; load(p: string): void } } })[];
@@ -477,7 +477,8 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
       }
       // Not on the slide: look inside the chart's group, where an older rescue may have swept it. Deleting one member leaves the
       // group itself intact.
-      const group = shapes.items.find((s) => s.name === GROUP_NAME);
+      // Only a group is asked for its shapes: a picture or a loose chart's anchor of the same name refuses the whole sync.
+      const group = shapes.items.find((s) => s.name === GROUP_NAME && isGroupShape(s as unknown as PowerPoint.Shape));
       const inner = group?.group?.shapes;
       if (!inner) return false;
       inner.load("items/name");

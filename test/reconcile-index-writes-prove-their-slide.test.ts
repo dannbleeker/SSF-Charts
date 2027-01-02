@@ -13,7 +13,7 @@ import { CHART_TAG, DEMO_SLOT_TAG } from "../src/render/chart-tags";
 import { applyReconcilePlan, readAddedSlides } from "../src/render/deck-reconcile";
 import { rescueGroupAndTag, retagSlideChart } from "../src/render/settle";
 import { proofOfSlide } from "./helpers/slide-proof";
-import { installHost, makeSlide, type FakeShape, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, type FakeShape, type FakeSlide } from "./helpers/office-host";
 
 const BANNER = "PowerChart:not-complete";
 const ORIGIN = { left: 0, top: 0 };
@@ -217,5 +217,23 @@ describe("undisturbed deck: the proof does not refuse the pass's own work", () =
     expect(out.applied).toMatchObject({ unstamped: 1, regrouped: 1 });
     expect(live(deck[0]).some((x) => x.name === BANNER)).toBe(false);
     expect(live(deck[0]).some((s) => s.type === "group" && s.tagStore.get(CHART_TAG) === "OURS")).toBe(true);
+  });
+
+  it("unstamp: a banner inside the group goes, where a picture of the same name is listed ahead of it", async () => {
+    const slide = claimed("s1", 0, { parts: 0 });
+    slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 50, height: 50 }).name = "PowerChart";
+    const part = slide.shapes.addTextBox("n", { left: 0, top: 0, width: 10, height: 10 });
+    const banner = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 100, height: 20 });
+    banner.name = BANNER;
+    slide.shapes.addGroup([part, banner]).name = "PowerChart";
+    installHost([slide]);
+    faults.groupHidesChildren = true;
+    const out = await applyReconcilePlan(
+      { actions: [{ kind: "unstamp", index: 0, item: 0 }] } as never,
+      () => "OURS",
+      ORIGIN,
+      (await readAddedSlides(0, 1)).snapshots,
+    );
+    expect(out.applied.unstamped).toBe(1);
   });
 });
