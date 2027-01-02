@@ -73,6 +73,15 @@ export interface PptxEngine {
     endAngle: number,
   ): { x: number; y: number }[];
   symbolPreset(shape: string): string;
+  segmentShape(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    strokeWidth: number | undefined,
+    dash: unknown,
+    rotatable: boolean,
+  ): { kind: "connector" | "inverse" | "bar"; left: number; top: number; width: number; height: number; rotation?: number };
   arrowheadBox(
     x: number,
     y: number,

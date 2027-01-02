@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import PptxGen from "pptxgenjs";
-import { annularSectorPoints, arrowheadBox, dashKind, symbolPreset } from "../src/core/geometry";
+import { annularSectorPoints, arrowheadBox, dashKind, symbolPreset, segmentShape } from "../src/core/geometry";
 import { makeAddNode } from "../skill/scripts/pptx-paint.mjs";
 
 /**
@@ -11,7 +11,7 @@ import { makeAddNode } from "../skill/scripts/pptx-paint.mjs";
  * `cx`/`cy`), an `align` that is not a string (pptxgenjs throws at writeFile,
  * outside every per-chart guard), and text that is not a string (`[object Object]`).
  */
-const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
+const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape });
 
 const rect = { kind: "rect", x: 1, y: 1, w: 10, h: 10, fill: "#ffffff", stroke: "#000000", strokeWidth: 1 };
 const text = {

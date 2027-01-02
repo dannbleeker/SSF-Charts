@@ -463,13 +463,13 @@ function writable(n) {
 }
 
 /**
- * Bind the four engine helpers a node mapping needs (dashKind, annularSectorPoints,
- * symbolPreset, arrowheadBox) and return `addNode(slide, n, dx, dy)` — a pure
+ * Bind the engine helpers a node mapping needs (dashKind, annularSectorPoints,
+ * symbolPreset, arrowheadBox, segmentShape) and return `addNode(slide, n, dx, dy)` — a pure
  * function that maps one scene node to PptxgenJS calls at a slide offset (inches).
  * Taking the engine as a parameter keeps this module free of the top-level await
  * engine load, so it stays importable and measurable.
  */
-export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox }) {
+export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox, segmentShape }) {
   return function addNode(rawSlide, node, dx, dy) {
     if (node === null || typeof node !== "object") return;
     const n = writable(node);
@@ -493,6 +493,21 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
         break;
       }
       case "line": {
+        // A solid sloped segment is a thin turned rectangle, as the add-in draws it, so an update in the add-in writes
+        // the same kind of shape (colour on the fill).
+        const seg = segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, true);
+        if (seg.kind === "bar") {
+          slide.addShape("rect", {
+            x: dx + seg.left * IN,
+            y: dy + seg.top * IN,
+            w: seg.width * IN,
+            h: seg.height * IN,
+            rotate: (seg.rotation + 360) % 360,
+            fill: fillOf(n.stroke),
+            line: { type: "none" },
+          });
+          break;
+        }
         // PptxgenJS draws lines TL→BR of the box; flip for rising segments.
         const rising = (n.x2 - n.x1) * (n.y2 - n.y1) < 0;
         slide.addShape("line", {
