@@ -70,7 +70,7 @@ jobs:
       - uses: actions/download-artifact@v6
         with:
           name: release-files
-      # Pinned to a full commit SHA (the v3.0.6 tag) — see ci.yml.
+      # Pinned to a full commit SHA (the v3.0.6 tag) — see publish-skill.yml.
       - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
         with:
           tag_name: ${{ inputs.version || github.ref_name }}

@@ -26,7 +26,11 @@ async function seenOnTheSlide(cfg: ChartConfig, target: EditTarget): Promise<See
   const ofPicture = (await anchorIsPicture(target.slideId, target.shapeId)) === true;
   return ppRun(async (context) => {
     const seen: SeenOnTheSlide = {};
-    const it = { scene: buildStoredScene(cfg), target, opts: { tagData: JSON.stringify(cfg), ...(ofPicture && { ofPicture }) } };
+    const it = {
+      scene: buildStoredScene(cfg),
+      target,
+      opts: { tagData: JSON.stringify(cfg), ...(ofPicture && { ofPicture }) },
+    };
     const [entry] = await resolveChartsToUpdate(context, [it], new Set(), new Set());
     if (!entry) return seen;
     await boundedSync(context, "reading the size of a chart on its slide");

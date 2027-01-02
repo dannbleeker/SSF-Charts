@@ -257,22 +257,17 @@ function slopeSeriesNodes(
   // Names held apart by all their lines.
   const more = extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), fs);
   const gap = fs * 1.5 + more;
-  const leftYs = placeEndLabels(
-    data.series.map((s) => (s.values[0] == null ? null : toY(s.values[0]!))),
-    plot,
-    fs,
-    cfg.height,
-    gap,
-    more,
-  );
-  const rightYs = placeEndLabels(
-    data.series.map((s) => (s.values[rightAt(s)] == null ? null : toY(s.values[rightAt(s)]!))),
-    plot,
-    fs,
-    cfg.height,
-    gap,
-    more,
-  );
+  const ends = (at: (s: Series) => number) =>
+    placeEndLabels(
+      data.series.map((s) => (s.values[at(s)] == null ? null : toY(s.values[at(s)]!))),
+      plot,
+      fs,
+      cfg.height,
+      gap,
+      more,
+    );
+  const leftYs = ends(() => 0);
+  const rightYs = ends(rightAt);
   const nodes: SceneNode[] = [];
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);

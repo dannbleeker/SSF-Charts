@@ -295,7 +295,7 @@ informed this clone.
 ```bash
 npm install
 npm run dev        # http://localhost:3000 — demo gallery (no PowerPoint needed)
-npm test           # unit tests for the layout engine
+npm test           # the whole test suite
 npm run build      # production bundle
 ```
 

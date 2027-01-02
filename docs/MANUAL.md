@@ -1605,7 +1605,8 @@ The chart has the data from when you pressed Insert. If you change the chart in 
 
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
-button reads *Stopping…* and the note says it is stopping until it does. What that safe point is depends on the
+button reads *Stopping…* and the note says it is stopping until it does. If PowerPoint says nothing about that batch for
+about ten seconds, the pane stops waiting for it. What that safe point is depends on the
 operation:
 
 - **Inserting a deck** stops between slides. Every slide already finished is

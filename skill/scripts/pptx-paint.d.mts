@@ -61,7 +61,7 @@ export function hslToHex(h: number, s: number, l: number): string;
 /** CSS Color 4 named colours as name → rrggbb. */
 export const CSS_NAMES: Record<string, string>;
 
-/** The four engine helpers a node mapping binds. */
+/** The engine helpers a node mapping binds. */
 export interface PptxEngine {
   dashKind(dash: unknown): "none" | "dot" | "dash";
   annularSectorPoints(
