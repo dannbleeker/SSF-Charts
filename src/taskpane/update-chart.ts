@@ -23,6 +23,7 @@ import {
   heldChartInUserGroup,
   type EditTarget,
   atSlideSize,
+  type OnSlideSize,
 } from "../render/powerpoint";
 import { isTimeout } from "../render/host-deadline";
 import { buildStoredScene } from "../render/scene-limit";
@@ -131,11 +132,11 @@ async function asOnTheSlide(
   scene: Scene,
   target: EditTarget,
   opts: { tagData?: string; pictureBase64?: string },
-): Promise<{ scene: Scene; opts: typeof opts }> {
+): Promise<{ scene: Scene; opts: typeof opts; size?: OnSlideSize["size"] }> {
   const sized =
     opts.tagData && !opts.pictureBase64 ? await atSlideSize(JSON.parse(opts.tagData) as ChartConfig, target) : null;
   return sized
-    ? { scene: buildStoredScene(sized), opts: { ...opts, tagData: JSON.stringify(sized) } }
+    ? { scene: buildStoredScene(sized.cfg), opts: { ...opts, tagData: JSON.stringify(sized.cfg) }, size: sized.size }
     : { scene, opts };
 }
 
@@ -249,6 +250,8 @@ async function updateChartResilient(
     if (answer.untouched) throw asStopped(stall);
     if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
+    // The box fields take the size the picture was drawn at.
+    if (next && sized.size) next.size ??= sized.size;
     return {
       next,
       picture: true,
@@ -334,7 +337,7 @@ export async function updateChartOnSlide(
   // A picture keeps the size the chart was given by hand: read it, and make the picture again at that size.
   const resized = png ? await atSlideSize(cfg, began) : null;
   if (resized) {
-    cfg = resized;
+    cfg = resized.cfg;
     scene = buildPaneScene(cfg);
     ({ png, warn, editNote } = await chartPicture(cfg, scene));
   }
@@ -408,7 +411,7 @@ export async function updateChartOnSlide(
   }
   if (next) {
     // The box fields take the size the picture was drawn at.
-    if (resized) next.size ??= { width: resized.width!, height: resized.height! };
+    if (resized) next.size ??= resized.size;
     followTarget(began, next, sizeAtStart);
     // Only while the pane still shows this chart: adopting `next` over a chart the user opened mid-write would write
     // that chart's config over this one.

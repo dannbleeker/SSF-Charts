@@ -5,6 +5,7 @@ import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { faults, hostSlideSize, installHost, makeSlide, trips, type FakeShape } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
+import { userResizes } from "./helpers/group-resize";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -77,7 +78,7 @@ describe("a picture chart resized by hand", () => {
 
   it("keeps the size of a chart of shapes that Update turns into a picture", async () => {
     const { cfg, target, chart } = await chartOnASlide("shapes");
-    resize(chart(), 360, 240);
+    userResizes(chart(), 0.75, 0.8);
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
     await updateChartOnSlide({ ...cfg, render: "image" }, target, { width: 480, height: 300 });
     // To a point or two: a group's box is its ink, which is not quite the chart's frame.
@@ -89,7 +90,7 @@ describe("a picture chart resized by hand", () => {
   it("keeps the size of a chart of shapes that Update has to draw as a picture", async () => {
     const { cfg, target, chart } = await chartOnASlide("shapes");
     host.canSwap = false;
-    resize(chart(), 360, 240);
+    userResizes(chart(), 0.75, 0.8);
     faults.failSyncOn = trips.syncs + 1;
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
     await updateChartOnSlide({ ...cfg, title: "New" }, target, { width: 480, height: 300 });
@@ -126,5 +127,79 @@ describe("the answer for a picture chart", () => {
     expect(picture.target.anchorIsNoGroup).toBe(true);
     const shapes = await chartOnASlide("shapes");
     expect(shapes.target.anchorIsNoGroup).toBeUndefined();
+  });
+});
+
+describe("the size read off the slide reaches the pane and the next edit", () => {
+  const held = async (target: unknown) => {
+    const { state } = await import("../src/taskpane/pane-state");
+    state.editTarget = target as never;
+    return state;
+  };
+  const stored = (chart: () => FakeShape) => JSON.parse(chart().tagStore.get("POWERCHART_CONFIG")!) as ChartConfig;
+
+  it("survives a second Update after Same scale", async () => {
+    const { chart, cfg, target, slides, R } = await chartOnASlide("image");
+    slides.push(makeSlide("s2"));
+    await R.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s2", pictureBase64: PNG });
+    resize(chart(), 360, 240);
+    const state = await held(target);
+    const { doSameScale } = await import("../src/taskpane/same-scale");
+    await doSameScale("deck");
+    expect([state.width, state.height]).toEqual([360, 240]);
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide(
+      { ...stored(chart), title: "New", width: state.width, height: state.height },
+      state.editTarget!,
+      { width: state.width, height: state.height },
+    );
+    expect(stored(chart)).toMatchObject({ width: 360, height: 240 });
+  });
+
+  it("is put in the pane by the picture an Update falls back to", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    host.canSwap = false;
+    userResizes(chart(), 0.75, 0.8);
+    const state = await held(target);
+    faults.failSyncOn = trips.syncs + 1;
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide({ ...cfg, title: "New" }, target, { width: 480, height: 300 });
+    faults.failSyncOn = 0;
+    expect([state.width, state.height]).toEqual([stored(chart).width, stored(chart).height]);
+    expect(state.width).toBeLessThan(400);
+  });
+
+  it("is not read off a label dragged out of the chart", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    const kids = chart().grouped as FakeShape[];
+    kids[kids.length - 1].left += 300;
+    chart().width += 300;
+    const { atSlideSize } = await import("../src/render/size-on-slide");
+    expect(await atSlideSize(cfg, target)).toBeNull();
+  });
+
+  it("is read off a chart that was never grouped", async () => {
+    faults.refuseGroups = 99;
+    const { cfg, target, slides } = await chartOnASlide("shapes");
+    faults.refuseGroups = 0;
+    for (const s of slides[0].created) Object.assign(s, { width: s.width * 0.75, height: s.height * 0.8 });
+    const { atSlideSize } = await import("../src/render/size-on-slide");
+    expect((await atSlideSize(cfg, target))?.size).toEqual({ width: 360, height: 240 });
+  });
+});
+
+describe("Same scale of a chart too dense for shapes", () => {
+  it("keeps the hand size of the picture it makes", async () => {
+    const { chart, cfg, slides, R } = await chartOnASlide("shapes");
+    slides.push(makeSlide("s2"));
+    await R.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s2" });
+    userResizes(chart(), 0.75, 0.8);
+    const picture = await import("../src/taskpane/chart-picture");
+    vi.spyOn(picture, "chartPicture").mockImplementation(async () => ({ png: PNG }) as never);
+    const { doSameScale } = await import("../src/taskpane/same-scale");
+    await doSameScale("deck");
+    const kept = JSON.parse(chart().tagStore.get("POWERCHART_CONFIG")!) as ChartConfig;
+    expect(kept.width).toBeCloseTo(360, -1);
+    expect(kept.height).toBeCloseTo(240, -1);
   });
 });
