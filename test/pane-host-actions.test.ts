@@ -292,6 +292,8 @@ vi.mock("../src/render/powerpoint", () => {
     // FLIPPABLE, to reproduce the ordering the real host has. app.ts asks this at
     // MODULE SCOPE, long before `Office.context` exists, and asked it only once.
     isPowerPointHost: () => hostReadiness.answer(),
+    // No chart here was resized by hand.
+    atSlideSize: async () => null,
     // The round-start line evaluates this as an argument, so a mock without it
     // throws and the line vanishes — which is how eight tests in this file went
     // red at once when it was added. Kept minimal on purpose: the pane must not

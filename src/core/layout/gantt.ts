@@ -62,15 +62,15 @@ function bracketRoom(
   return Math.max(x2 - x1, 2 * Math.min(mid - left, right - mid));
 }
 
+/** How far beyond one line the tallest bracket name stands: every lane is that much taller. */
+const bracketMore = (brackets: readonly { label: string }[], fs: number) =>
+  extraLinesHeight(maxLineCount(brackets.map((b) => b.label)), fs);
+
 /**
  * Bracket annotations above the timeline header. `spanLabel` is passed in so the brackets and the row loop write a
  * date the same way. A label is fitted to `bracketRoom`: shrunk, then a name is cut and a pair of dates left out. A
  * bracket whose row the chart is too low for is not drawn.
  */
-/** How far beyond one line the tallest bracket name stands: every lane is that much taller. */
-const bracketMore = (brackets: readonly { label: string }[], fs: number) =>
-  extraLinesHeight(maxLineCount(brackets.map((b) => b.label)), fs);
-
 function bracketNodes(
   brackets: readonly { label: string; from: number; to: number }[],
   { lanes, shownLanes }: { lanes: readonly number[]; shownLanes: number },

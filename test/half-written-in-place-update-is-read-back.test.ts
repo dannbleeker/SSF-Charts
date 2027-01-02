@@ -264,7 +264,7 @@ describe("a sync of an in-place update the host never answers", () => {
   }, 90_000);
 
   it("a Stop pressed while a REPAIR's write is unanswered ends after the grace too", async () => {
-    const { slide, target } = await draw(from);
+    const { target } = await draw(from);
     _setBatchTimeoutForTest(2_000);
     _setStopGraceForTest(60);
     // The update's second write is dropped, so the chart is part new; the repair's first write (the third) is dropped too.

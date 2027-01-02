@@ -45,7 +45,7 @@ export function sceneFingerprint(scene: Scene): string {
   const sloped = scene.nodes.some(
     (n) => n.kind === "line" && segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, true).kind === "bar",
   );
-  const text = JSON.stringify([scene.width, scene.height, scene.nodes, ...(sloped ? ["sloped-as-rect"] : [])]);
+  const text = JSON.stringify([scene.width, scene.height, scene.nodes, ...(sloped ? ["slopedAsRect"] : [])]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
